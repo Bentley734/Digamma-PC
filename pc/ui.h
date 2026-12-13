@@ -7,6 +7,11 @@
 enum screen { HOME, LIBRARY, SETTINGS, PLAY };
 /* Option IDs are byte offsets in preferences.bin. Append new settings. */
 enum option { THEME, SCALING, VIDEO, SWAP, MUTE, BACKEND, MENU_STYLE, OPTIONS };
+/* Stored IDs and artwork resource order are stable, including Plain at 2. */
+enum game_skin {
+    SKIN_BLACK, SKIN_PURPLE, SKIN_PLAIN, SKIN_PIKACHU, SKIN_BULBASAUR,
+    SKIN_CHARMANDER, SKIN_SQUIRTLE, SKIN_RAYQUAZA_SP, SKIN_COUNT
+};
 enum menu_style { IPHONE, ANDROID, LIQUID_GLASS, VAPORWAVE, MENU_STYLES };
 enum { ROWS = 7, SYSTEMS = DIGAMMA_SECTION_COUNT };
 

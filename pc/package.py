@@ -17,7 +17,7 @@ sys.path.insert(0, str(ROOT))
 from pc.vodka.build import BASE, REV
 
 
-NAME = "Digamma-PC-v0.2.0"
+NAME = "Digamma-PC-v0.3.0"
 BUILD = ROOT / "build/pc"
 RELEASE = ROOT / "build/release"
 APP = "mods/Digamma/"

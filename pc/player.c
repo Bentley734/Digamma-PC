@@ -25,7 +25,7 @@ static HANDLE lock;
 static int initialized, visible, armed, dirty, audio, previous_page;
 static unsigned previous, edges;
 static double next_frame, next_save, next_video, repeat;
-static const uint8_t choices[OPTIONS] = {3, 2, 2, 2, 2, 2, MENU_STYLES};
+static const uint8_t choices[OPTIONS] = {SKIN_COUNT, 2, 2, 2, 2, 2, MENU_STYLES};
 
 static void notice(const char *message)
 {

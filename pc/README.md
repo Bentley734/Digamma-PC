@@ -36,7 +36,11 @@ Open **Settings → Menu style** and press left or right on the D-pad or keyboar
 | Liquid Glass | Translucent controls with curved highlights over a blue and teal background |
 | Vaporwave | The original sunset, pixel art and lime highlights |
 
-**Settings → Game skin** independently selects Pocket Black, Atomic Purple or Plain. The original theme PNGs are sampled once at build time for the 864×1536 phone screen. The Fit and Integer settings affect gameplay only. Native video follows cartridge timing. The 30 FPS option limits display updates while emulation continues at cartridge speed.
+In **Settings → Game skin**, use left or right to cycle through Pocket Black, Atomic Purple, Plain, Pikachu, Bulbasaur, Charmander, Squirtle and Rayquaza SP. The center preview shows your selection. It saves automatically across both players and all six systems, independently of the menu style. Existing installations keep their selected skin.
+
+Plain centers the game on the full screen. Rayquaza SP has a 660×440 display inside the green frame. The other skins have an 864×778 gameplay area above the controls. The build samples each PNG once for the 864×1536 phone display.
+
+Choose **Scale → Fit** to fill the SP display with GBA games. Narrower games keep their proportions with black bars on the sides. **Integer** uses whole pixel multiples, so a GBA game appears at 480×320 inside the SP screen. Neither setting changes the artwork or controller mappings. Native video follows cartridge timing. The 30 FPS option limits display updates while emulation continues at cartridge speed.
 
 ### Saves
 

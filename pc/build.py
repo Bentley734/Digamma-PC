@@ -11,6 +11,40 @@ from build_pc import ROOT, OUTPUT, run
 
 DATA = OUTPUT / "Digamma"
 PHONE = (864, 1536)
+# Match enum game_skin in ui.h. Plain has no image and keeps its original ID.
+SKINS = ("pocket-black", "atomic-purple", None, "pikachu", "bulbasaur", "charmander",
+         "squirtle", "rayquaza-sp")
+DISPLAY_HEIGHT = 778
+SP_LCD = (102, 108, 762, 548)  # Half-open pixel bounds on the native phone display.
+
+
+def skin_art(name):
+    """Resample the source once. Embed only the rows that contain artwork."""
+    with Image.open(ROOT / "assets" / (name + ".png")) as source:
+        image = source.convert("RGB")
+    if name == "rayquaza-sp":
+        # The complete clamshell extends above the usual bottom-aligned crop.
+        # Remove only the black margins and fit the whole shell to the phone.
+        if image.size != (1320, 2868) or image.getbbox() != (0, 237, 1320, 2771):
+            raise ValueError(f"Check the SP display alignment for {name}")
+        shell = image.crop(image.getbbox()).resize((800, PHONE[1]), Image.Resampling.LANCZOS)
+        skin = Image.new("RGB", PHONE)
+        skin.paste(shell, ((PHONE[0] - shell.width) // 2, 0))
+        # The original includes a faint LCD outline. Leave it outside the video.
+        if max(high for _, high in skin.crop(SP_LCD).getextrema()) > 12:
+            raise ValueError(f"Artwork overlaps the SP display: {name}")
+        skin.paste("black", SP_LCD)
+        return skin
+
+    # Same bottom-aligned glass crop as theme_art.py.
+    h = round(image.width * PHONE[1] / PHONE[0])
+    if h > image.height or image.width < PHONE[0]:
+        raise ValueError(f"Skin too small: {name}")
+    image = image.crop((0, image.height - h, image.width, image.height))
+    skin = image.resize(PHONE, Image.Resampling.LANCZOS)
+    if skin.crop((0, 0, PHONE[0], DISPLAY_HEIGHT)).getbbox():
+        raise ValueError(f"Artwork overlaps the gameplay viewport: {name}")
+    return skin.crop((0, DISPLAY_HEIGHT, *PHONE))
 
 
 def resources(builder):
@@ -30,17 +64,12 @@ def resources(builder):
         return obj
 
     skins = []
-    for i, name in enumerate(("pocket-black", "atomic-purple")):
-        # Same bottom-aligned glass crop as theme_art.py. Use the original
-        # PNG directly, one Lanczos pass to the actual phone render target.
-        with Image.open(ROOT / "assets" / (name + ".png")) as image:
-            h = round(image.width * PHONE[1] / PHONE[0])
-            if h > image.height or image.width < PHONE[0]:
-                raise ValueError(f"Skin too small: {name}")
-            image = image.crop((0, image.height - h, image.width, image.height))
-            skin = image.convert("RGBA").resize(PHONE, Image.Resampling.LANCZOS)
-            (assets / (name + ".bgra")).write_bytes(skin.tobytes("raw", "BGRA"))
-            skins.append((f"{10 + i} RCDATA", name + ".bgra"))
+    for i, name in enumerate(SKINS):
+        if name is None:
+            continue
+        art = skin_art(name).convert("RGBA")
+        (assets / (name + ".bgra")).write_bytes(art.tobytes("raw", "BGRA"))
+        skins.append((f"{10 + i} RCDATA", name + ".bgra"))
     return resource("art", skins), resource("icon", [("1 ICON", "app.ico")])
 
 
@@ -64,13 +93,21 @@ def player(builder, test=False):
             subprocess.run([exe, out], cwd=ROOT, check=True, timeout=60)
         menus = [f"{style}-{screen}" for style in ("iphone", "android", "glass", "vaporwave")
                  for screen in ("home", "settings", "shelf", "resume", "pause")]
-        for name in (*menus, "home", "library", "settings", "help", "pocket-black", "atomic-purple",
+        panels = [name for name in SKINS if name]
+        pickers = [f"picker-{name}" for name in SKINS[3:]]
+        for name in (*menus, *panels, *pickers, "sp-gb", "home", "library", "settings", "help",
                      "resume", "shelf", "empty", "cores", "purple", "pad-help", "notice", "theme-preview"):
             frame = (out / (name + ".bgra")).read_bytes()
-            if name in ("pocket-black", "atomic-purple"):
+            if name in ("rayquaza-sp", "sp-gb"):
+                artwork = (OUTPUT / "assets/rayquaza-sp.bgra").read_bytes()
+                outside = Image.frombytes("RGBA", PHONE, frame, "raw", "BGRA")
+                outside.paste("black", SP_LCD)
+                if outside.tobytes("raw", "BGRA") != artwork:
+                    raise ValueError(f"Frame spills outside the SP display: {name}")
+            elif name in panels:
                 artwork = (OUTPUT / "assets" / (name + ".bgra")).read_bytes()
-                start = 778 * PHONE[0] * 4
-                if frame[start:] != artwork[start:]:
+                start = DISPLAY_HEIGHT * PHONE[0] * 4
+                if frame[start:] != artwork:
                     raise ValueError(f"Bezel differs from native-resolution artwork: {name}")
             Image.frombytes("RGB", PHONE, frame, "raw", "BGRX").save(out / (name + ".png"))
         mod = OUTPUT / "Digamma.dll"

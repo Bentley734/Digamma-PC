@@ -75,6 +75,9 @@ def vodka(test=False):
     else:
         script.unlink(missing_ok=True)
     if test:
+        from pc.build import SKINS
+        # Read each illustrated skin at test time, keeping artwork out of the test binary.
+        env["DIGAMMA_TEST_SKINS"] = ",".join(name for name in SKINS if name)
         scratch = OUTPUT / "tests/bridge"
         scratch.mkdir(parents=True, exist_ok=True)
         env["DIGAMMA_TEST_PLAYER"] = str(scratch / "Player.dll")

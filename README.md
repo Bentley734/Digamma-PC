@@ -2,7 +2,7 @@
 
 Play Game Boy, Game Boy Color, Game Boy Advance, NES, Super Nintendo and Genesis cartridges on the GTA VI phone or in a standalone Windows player. Both share your library, saves and settings. No FruitBasket or RetroArch installation is required.
 
-**[Download v0.2.0 for Windows x64](https://github.com/Bentley734/Digamma-PC/releases/download/v0.2.0/Digamma-PC-v0.2.0-win64.zip)** · [Controls](pc/README.md#controls) · [Build from source](pc/README.md#install-or-update-from-source) · [PS5 guide](PS5.md)
+**[Download v0.3.0 for Windows x64](https://github.com/Bentley734/Digamma-PC/releases/download/v0.3.0/Digamma-PC-v0.3.0-win64.zip)** · [Controls](pc/README.md#controls) · [Build from source](pc/README.md#install-or-update-from-source) · [PS5 guide](PS5.md)
 
 | iPhone | Android | Liquid Glass | Vaporwave |
 | :---: | :---: | :---: | :---: |
@@ -10,7 +10,17 @@ Play Game Boy, Game Boy Color, Game Boy Advance, NES, Super Nintendo and Genesis
 
 Open **Settings → Menu style** to switch between the four looks. Use the D-pad or arrow keys to preview each one. Your choice saves automatically. The default is iPhone.
 
-Use **Settings → Game skin** to choose Pocket Black, Atomic Purple or Plain independently. [View the style picker](docs/settings.png) or [preview Atomic Purple](docs/gameplay.png) with an original test scene. No games are included.
+## Gameplay skins
+
+Open **Settings → Game skin** and press left or right to preview the eight choices. The center panel shows your selection. It applies across systems and saves independently of the [menu style](docs/settings.png).
+
+![Pikachu, Bulbasaur, Charmander and Squirtle gameplay skins](docs/game-skins.png)
+
+**Rayquaza SP** has its own screen inside the green clamshell. With **Scale → Fit**, GBA games fill the 3:2 display. Game Boy and Game Boy Color games keep their original proportions with black bars on the sides.
+
+![Rayquaza SP showing GBA, Game Boy and the skin picker, from left to right](docs/rayquaza-sp.png)
+
+The [skin picker](docs/skin-picker.png) also includes Pocket Black, [Atomic Purple](docs/gameplay.png) and Plain. Plain centers gameplay on the full screen. The previews use an original test scene. No games are included.
 
 ## Play in VODKA
 

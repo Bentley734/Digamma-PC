@@ -461,7 +461,7 @@
 +            };
              let mut out = std::ptr::null_mut();
              assert!(create_device(warp.as_raw(), D3D_FEATURE_LEVEL_11_0, &ID3D12Device::IID, &mut out).is_ok());
-@@ -612,15 +622,18 @@
+@@ -612,15 +622,17 @@
              assert!(TABLE_COUNT.load(Ordering::Acquire) > 0, "lists not hooked");
              let enhanced = TABLES.iter().any(|h| h.barrier.load(Ordering::Acquire) != 0);
 -            println!("WARP: enhanced barriers {enhanced}");
@@ -481,19 +481,29 @@
 -            // Past the opening splash, so the frame itself is drawn.
 -            std::thread::sleep(std::time::Duration::from_millis(900));
 -
+-            for use_enhanced in [false, true] {
 +            phone_screen::open_app(phone_screen::PhoneApp::Digamma);
-+            let skins = [include_bytes!("../../assets/atomic-purple.bgra"),
-+                         include_bytes!("../../assets/pocket-black.bgra")];
-+            for skin in skins {
-             for use_enhanced in [false, true] {
++            let skins = std::env::var("DIGAMMA_TEST_SKINS").expect("set test skins");
++            let cases = skins.split(',').flat_map(|name| [(name, false), (name, true)]);
++            for (name, use_enhanced) in cases {
                  if use_enhanced && !enhanced {
-@@ -628,4 +641,5 @@
+@@ -628,4 +640,15 @@
                  }
                  let (w, h) = (864u32, 1536u32);
-+                phone_screen::submit_frame(w, h, skin);
++                let path = format!("../assets/{name}.bgra");
++                let art = std::fs::read(&path).unwrap_or_else(|e| panic!("{path}: {e}"));
++                // Match the player's opaque black viewport and bottom-aligned panel.
++                // The SP artwork already spans the entire phone.
++                let start = if name == "rayquaza-sp" { 0 } else { (778 * w * 4) as usize };
++                let mut skin = vec![0u8; (w * h * 4) as usize];
++                assert_eq!(art.len(), skin.len() - start, "wrong dimensions for {name}");
++                for pixel in skin[..start].chunks_exact_mut(4) { pixel[3] = 255; }
++                skin[start..].copy_from_slice(&art);
++                println!("Uploading {name}, enhanced={use_enhanced}");
++                phone_screen::submit_frame(w, h, &skin);
                  let desc = D3D12_RESOURCE_DESC {
                      Dimension: D3D12_RESOURCE_DIMENSION_TEXTURE2D,
-@@ -742,12 +756,19 @@
+@@ -742,12 +765,19 @@
                  let centre = at(w / 2, h / 3);
                  println!("enhanced={use_enhanced}: pixel {:?}, corner {:?}", centre, at(2, 2));
 -                // RGBA target: the frame's red, not the splash.
@@ -502,12 +512,12 @@
 +                for y in 0..h {
 +                    for x in 0..w {
 +                        let off = ((y * w + x) * 4) as usize;
-+                        assert_eq!(at(x, y), &[skin[off+2], skin[off+1], skin[off], 255]);
++                        assert_eq!(at(x, y), &[skin[off+2], skin[off+1], skin[off], 255],
++                                   "{name} at ({x},{y}), enhanced={use_enhanced}");
 +                    }
 +                }
                  readback.Unmap(0, None);
              }
-+            }
          }
      }
  
@@ -515,7 +525,7 @@
 +    #[ignore = "TV is not part of Digamma"]
      fn barrier_out_of_render_target_fills_the_tv_screen() {
          let _serial = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
-@@ -757,5 +778,10 @@
+@@ -757,5 +787,10 @@
              REAL_CREATE.store(real as usize, Ordering::Release);
              let factory: IDXGIFactory4 = CreateDXGIFactory1().unwrap();
 -            let warp: IDXGIAdapter = factory.EnumWarpAdapter().unwrap();
@@ -527,7 +537,7 @@
 +            };
              let mut out = std::ptr::null_mut();
              assert!(create_device(warp.as_raw(), D3D_FEATURE_LEVEL_11_0, &ID3D12Device::IID, &mut out).is_ok());
-@@ -763,5 +789,10 @@
+@@ -763,5 +798,10 @@
              assert!(TABLE_COUNT.load(Ordering::Acquire) > 0, "lists not hooked");
              let enhanced = TABLES.iter().any(|h| h.barrier.load(Ordering::Acquire) != 0);
 -            println!("WARP: enhanced barriers {enhanced}");

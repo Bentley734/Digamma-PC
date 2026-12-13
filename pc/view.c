@@ -11,7 +11,27 @@ extern IMAGE_DOS_HEADER __ImageBase;
 static HDC dc;
 static HBITMAP bitmap, old_bitmap;
 static uint8_t *pixels;
-static const uint8_t *skins[2];
+/* Artwork is bottom aligned. A framed skin supplies the entire background,
+ * including the black margins around its inset display. */
+enum { DISPLAY_HEIGHT = 778, PANEL_HEIGHT = PC_HEIGHT - DISPLAY_HEIGHT };
+struct layout { int art_height, x, y, w, h; };
+static const struct layout panel = {PANEL_HEIGHT, 0, 0, PC_WIDTH, DISPLAY_HEIGHT};
+static const struct layout plain = {0, 0, 0, PC_WIDTH, PC_HEIGHT};
+static const struct layout gba_sp = {PC_HEIGHT, 102, 108, 660, 440};
+static struct skin {
+    const char *name;
+    const struct layout *layout;
+    const uint8_t *art;
+} skins[SKIN_COUNT] = {
+    [SKIN_BLACK]        = {"Pocket Black", &panel, NULL},
+    [SKIN_PURPLE]       = {"Atomic Purple", &panel, NULL},
+    [SKIN_PLAIN]        = {"Plain", &plain, NULL},
+    [SKIN_PIKACHU]      = {"Pikachu", &panel, NULL},
+    [SKIN_BULBASAUR]    = {"Bulbasaur", &panel, NULL},
+    [SKIN_CHARMANDER]   = {"Charmander", &panel, NULL},
+    [SKIN_SQUIRTLE]     = {"Squirtle", &panel, NULL},
+    [SKIN_RAYQUAZA_SP]  = {"Rayquaza SP", &gba_sp, NULL}
+};
 #include "surfaces.h"
 
 enum { TITLE, COMPACT, BODY, SMALL, MONO, BRAND, NUMBER, FONTS };
@@ -63,11 +83,13 @@ void view_destroy(void)
 int view_init(void)
 {
     HMODULE module = (HMODULE)&__ImageBase;
-    for (int i = 0; i < 2; ++i) {
+    for (int i = 0; i < SKIN_COUNT; ++i) {
+        int height = skins[i].layout->art_height;
+        if (!height) continue;
         HRSRC resource = FindResourceA(module, MAKEINTRESOURCEA(10+i), RT_RCDATA);
-        if (!resource || SizeofResource(module, resource) != PC_WIDTH * PC_HEIGHT * 4) return 0;
-        skins[i] = LockResource(LoadResource(module, resource));
-        if (!skins[i]) return 0;
+        if (!resource || SizeofResource(module, resource) != (DWORD)(PC_WIDTH * height * 4)) return 0;
+        skins[i].art = LockResource(LoadResource(module, resource));
+        if (!skins[i].art) return 0;
     }
     BITMAPINFO info = {.bmiHeader = {
         .biSize = sizeof(BITMAPINFOHEADER), .biWidth = PC_WIDTH, .biHeight = -PC_HEIGHT,
@@ -350,13 +372,43 @@ static void style_picker(void)
     }
 }
 
+/* Show the full panels so bottom-corner artwork remains visible. The
+ * neighboring panels follow the same wraparound order as the controls. */
+static void skin_picker(int selected)
+{
+    BITMAPINFO info = {.bmiHeader = {.biSize = sizeof(BITMAPINFOHEADER),
+        .biWidth = PC_WIDTH, .biPlanes = 1, .biBitCount = 32}};
+    SetStretchBltMode(dc,HALFTONE);
+    SetBrushOrgEx(dc,0,0,NULL);
+    for (int offset = -1; offset <= 1; ++offset) {
+        int i = (selected+offset+SKIN_COUNT)%SKIN_COUNT;
+        int center = 216+offset*134;
+        int w = offset ? 82 : 104, h = (w*PANEL_HEIGHT+PC_WIDTH/2)/PC_WIDTH;
+        int height = skins[i].layout->art_height;
+        if (height > PANEL_HEIGHT) w = (h*PC_WIDTH+height/2)/height;
+        int x = center-w/2, y = 584-h/2;
+        round_box(x-5,y-5,w+10,h+10,10,offset ? look->line : look->accent);
+        round_box(x-2,y-2,w+4,h+4,7,look->background);
+        if (skins[i].art) {
+            info.bmiHeader.biHeight = -height;
+            StretchDIBits(dc,2*x,2*y,2*w,2*h,0,0,PC_WIDTH,height,
+                          skins[i].art,&info,DIB_RGB_COLORS,SRCCOPY);
+        } else {
+            symbol_at(center,584,SCREEN,look->secondary);
+        }
+        label(center-64,634,128,26,MONO,offset ? look->secondary : look->accent,skins[i].name,DT_CENTER);
+    }
+    chevron(148,584,-1,look->secondary);
+    chevron(284,584,1,look->secondary);
+}
+
 static void settings_view(const struct ui *u)
 {
     static const char *names[] = {"Game skin","Scale","Video","Buttons","Audio","Cores","Menu style"};
-    static const char *values[][3] = {
-        {"Pocket Black","Atomic Purple","Plain"}, {"Fit","Integer"},
-        {"Native","30 FPS"}, {"Standard","Swap A / B"},
-        {"On","Muted"}, {"Preferred","Built-in"}
+    static const char *values[OPTIONS][2] = {
+        [SCALING] = {"Fit","Integer"}, [VIDEO] = {"Native","30 FPS"},
+        [SWAP] = {"Standard","Swap A / B"}, [MUTE] = {"On","Muted"},
+        [BACKEND] = {"Preferred","Built-in"}
     };
     static const enum symbol icons[] = {PALETTE,SCALE,SCREEN,PAD,SPEAKER,CHIP,STYLE};
     static const int colors[] = {4,1,5,2,3,6,0};
@@ -377,7 +429,8 @@ static void settings_view(const struct ui *u)
         int i = option_at_row(row), active = u->cursor == i, y = tile(u,row,OPTIONS,active);
         COLORREF ink = active ? look->on_focus : look->text;
         badge(51,y,-1,i == MUTE && u->prefs[MUTE] ? MUTED : icons[i],active,colors[i]);
-        const char *value = i == MENU_STYLE ? style_names[style] : values[i][u->prefs[i]];
+        const char *value = i == MENU_STYLE ? style_names[style] :
+                            i == THEME ? skins[u->prefs[i]].name : values[i][u->prefs[i]];
         int w = measure(value,SMALL)+3;
         label(82,y-20,266-w,40,BODY,ink,names[i],DT_LEFT);
         label(369-w,y-20,w,40,SMALL,active ? ink : look->secondary,value,DT_RIGHT);
@@ -387,25 +440,7 @@ static void settings_view(const struct ui *u)
     if (u->cursor == MENU_STYLE) {
         style_picker();
     } else if (u->cursor == THEME) {
-        int theme = u->prefs[THEME];
-        label(25,534,360,25,MONO,look->secondary,"GAME SKIN PREVIEW",DT_LEFT);
-        for (int i = 0; i < 3; ++i) {
-            int x = 23 + i*131;
-            round_box(x,565,122,80,10,i == theme ? look->accent : look->line);
-            round_box(x+3,568,116,74,7,look->background);
-            if (i < 2) {
-                BITMAPINFO info = {.bmiHeader = {.biSize = sizeof(BITMAPINFOHEADER),
-                    .biWidth = PC_WIDTH, .biHeight = -PC_HEIGHT, .biPlanes = 1, .biBitCount = 32}};
-                /* Sample the original controls for the swatches only. */
-                SetStretchBltMode(dc,HALFTONE);
-                SetBrushOrgEx(dc,0,0,NULL);
-                StretchDIBits(dc,2*(x+5),2*571,224,136,0,PC_HEIGHT-1408,864,525,
-                              skins[i],&info,DIB_RGB_COLORS,SRCCOPY);
-            } else {
-                symbol_at(x+61,596,SCREEN,look->secondary);
-                label(x+5,610,112,22,MONO,look->secondary,"Plain",DT_CENTER);
-            }
-        }
+        skin_picker(u->prefs[THEME]);
     } else {
         label(27,539,365,28,MONO,look->accent,"ABOUT THIS SETTING",DT_LEFT);
         label(27,572,370,82,SMALL,look->secondary,notes[u->cursor][u->prefs[u->cursor]],DT_WORDBREAK);
@@ -460,16 +495,18 @@ static void menu_view(const struct ui *u)
 
 static void play_view(const struct ui *u, struct digamma_video v)
 {
-    int theme = u->prefs[THEME];
-    if (theme < 2) memcpy(pixels, skins[theme], PC_WIDTH*PC_HEIGHT*4);
-    else memset(pixels, 0, PC_WIDTH*PC_HEIGHT*4);
+    const struct skin *skin = &skins[u->prefs[THEME]];
+    const struct layout *area = skin->layout;
+    int unframed = PC_HEIGHT - area->art_height;
+    uint32_t *screen = (uint32_t *)pixels;
+    for (int i = 0; i < unframed*PC_WIDTH; ++i) screen[i] = 0xff000000;
+    if (skin->art) memcpy(screen + unframed*PC_WIDTH,skin->art,area->art_height*PC_WIDTH*4);
     if (v.rgba && v.width && v.height && v.pitch >= 4*v.width) {
-        int room = theme < 2 ? 778 : PC_HEIGHT;
-        double scale = (double)PC_WIDTH/v.width;
-        if (scale*v.height > room) scale = (double)room/v.height;
+        double scale = (double)area->w/v.width;
+        if (scale*v.height > area->h) scale = (double)area->h/v.height;
         if (u->prefs[SCALING] && scale >= 1) scale = (int)scale;
         int w = (int)(v.width*scale+0.5), h = (int)(v.height*scale+0.5);
-        int x0 = (PC_WIDTH-w)/2, y0 = (room-h)/2;
+        int x0 = area->x+(area->w-w)/2, y0 = area->y+(area->h-h)/2;
         /* Nearest-neighbor gameplay. Never resample the controls or bezel. */
         unsigned source_x[PC_WIDTH];
         for (int x = 0; x < w; ++x) source_x[x] = 4 * ((2*x+1)*v.width / (2*w));

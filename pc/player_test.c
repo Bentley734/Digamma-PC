@@ -103,14 +103,30 @@ static void check_menu_preferences(void)
     CHECK(ui.prefs[MENU_STYLE] == VAPORWAVE && !memcmp(ui.prefs, legacy, sizeof legacy));
     digamma_shutdown();
 
-    CHECK(init() && lock != INVALID_HANDLE_VALUE);
-    CHECK(ui.prefs[MENU_STYLE] == VAPORWAVE && !memcmp(ui.prefs, legacy, sizeof legacy));
-    CHECK(step(0) == 1);
-    press(DIGAMMA_UP);
-    press(CONFIRM);
-    press(DIGAMMA_DOWN);
-    press(DIGAMMA_RIGHT);
-    CHECK(ui.prefs[THEME] == 0 && ui.prefs[MENU_STYLE] == VAPORWAVE);
+    /* Start at legacy Plain, restart after every edit, then cycle backwards. */
+    static const uint8_t cycle[] = {
+        SKIN_PLAIN, SKIN_PIKACHU, SKIN_BULBASAUR, SKIN_CHARMANDER, SKIN_SQUIRTLE,
+        SKIN_RAYQUAZA_SP, SKIN_BLACK, SKIN_PURPLE
+    };
+    _Static_assert(SKIN_PLAIN == 2, "Keep legacy Plain profiles valid");
+    _Static_assert(SKIN_COUNT == sizeof cycle, "Test every game skin");
+    for (int i = 0; i <= SKIN_COUNT; ++i) {
+        CHECK(init() && lock != INVALID_HANDLE_VALUE);
+        CHECK(ui.prefs[THEME] == cycle[i % SKIN_COUNT] && ui.prefs[MENU_STYLE] == VAPORWAVE);
+        CHECK(!memcmp(ui.prefs+1, legacy+1, sizeof legacy-1));
+        CHECK(step(0) == 1);
+        press(DIGAMMA_UP);
+        press(CONFIRM);
+        press(DIGAMMA_DOWN);
+        CHECK(ui.page == SETTINGS && ui.cursor == THEME);
+        if (i == SKIN_COUNT) break;
+        press(DIGAMMA_RIGHT);
+        digamma_shutdown();
+    }
+    for (int i = SKIN_COUNT-1; i >= 0; --i) {
+        press(DIGAMMA_LEFT);
+        CHECK(ui.prefs[THEME] == cycle[i] && ui.prefs[MENU_STYLE] == VAPORWAVE);
+    }
     digamma_shutdown();
 }
 
@@ -174,15 +190,48 @@ static void style_snapshots(const char *directory, struct ui mock, const char *n
     }
 }
 
-/* An original, ROM-free 160x144 scene for checking pixel scaling and RGB order. */
-static void theme_preview(const char *directory)
+static uint32_t sample(int y0);
+
+/* Check the LCD edges independently of the renderer. The entire image outside
+ * the game must be identical to the unloaded skin, including the nameplate. */
+static void check_sp_display(void)
 {
-    static uint8_t frame[144][160][4];
-    struct ui mock = {.page = PLAY, .prefs = {[THEME] = 1}};
+    static const struct { int w, h, fit_w, fit_h, multiplier; } cases[] = {
+        {240, 160, 660, 440, 2}, {160, 144, 489, 440, 3},
+        {256, 240, 469, 440, 1}, {256, 224, 503, 440, 1}, {320, 224, 629, 440, 1}
+    };
+    static uint8_t frame[240][320][4], empty[PC_HEIGHT][PC_WIDTH][4];
+    memset(frame,255,sizeof frame);
+    struct ui mock = {.page = PLAY, .prefs = {[THEME] = SKIN_RAYQUAZA_SP}};
+    memcpy(empty,view_draw(&mock,(struct digamma_video){0}),sizeof empty);
+    for (size_t i = 0; i < sizeof cases / sizeof *cases; ++i) {
+        for (int integer = 0; integer <= 1; ++integer) {
+            mock.prefs[SCALING] = integer;
+            int w = integer ? cases[i].w * cases[i].multiplier : cases[i].fit_w;
+            int h = integer ? cases[i].h * cases[i].multiplier : cases[i].fit_h;
+            int x0 = (PC_WIDTH-w)/2, y0 = 328-h/2;
+            image = view_draw(&mock,(struct digamma_video){
+                frame[0][0], cases[i].w, cases[i].h, sizeof frame[0]});
+            for (int y = 0; y < PC_HEIGHT; ++y) for (int x = 0; x < PC_WIDTH; ++x) {
+                const uint8_t *p = image + 4*(PC_WIDTH*y+x);
+                if (x >= x0 && x < x0+w && y >= y0 && y < y0+h)
+                    CHECK(!memcmp(p,frame[0][0],4));
+                else
+                    CHECK(!memcmp(p,empty[y][x],4));
+            }
+        }
+    }
+    puts("SP screen, borders and letterboxing passed for Fit and Integer.");
+}
+
+/* Original, ROM-free scene for checking pixel scaling and RGB order. */
+static void draw_scene(uint8_t *frame, int width, int height)
+{
     make_sunset();
-    for (int y = 0; y < 144; ++y) for (int x = 0; x < 160; ++x) {
-        int z = y - 59, d = abs(x-80);
-        uint32_t c = skyline[y < 76 ? y : 75][x+56];
+    for (int y = 0; y < height; ++y) for (int x = 0; x < width; ++x) {
+        int z = y - 59, d = abs(x-width/2);
+        int sx = width > SKY_W ? x*SKY_W/width : x+SKY_W-width;
+        uint32_t c = skyline[y < SKY_H ? y : SKY_H-1][sx];
         if (z > 0 && d < 10 + z*2) {
             int stripe = (640/(z+4))%2;
             c = mix(0x663771,0x19152d,z,66);
@@ -201,13 +250,48 @@ static void theme_preview(const char *directory)
             if (h >= 19 && h < 24 && d < 6) c = 0xffefc5;
             if (h > 28 && d < 28) c = 0x241633;
         }
-        uint8_t *p = frame[y][x];
+        uint8_t *p = frame + 4*(y*width+x);
         p[0] = c >> 16; p[1] = c >> 8; p[2] = c; p[3] = 255;
     }
-    image = view_draw(&mock, (struct digamma_video){frame[0][0], 160, 144, sizeof frame[0]});
-    CHECK(image[0] == frame[0][0][2] && image[2] == frame[0][0][0]);
-    CHECK(image[4*(778*PC_WIDTH-1)] == frame[143][159][2]);
-    snapshot(directory, "theme-preview");
+}
+
+static void theme_preview(const char *directory)
+{
+    static uint8_t frame[144][160][4], gba[160][240][4];
+    static const char *const names[SKIN_COUNT] = {
+        [SKIN_PURPLE] = "theme-preview", [SKIN_PIKACHU] = "pikachu",
+        [SKIN_BULBASAUR] = "bulbasaur", [SKIN_CHARMANDER] = "charmander",
+        [SKIN_SQUIRTLE] = "squirtle", [SKIN_RAYQUAZA_SP] = "rayquaza-sp"
+    };
+    draw_scene(frame[0][0],160,144);
+    draw_scene(gba[0][0],240,160);
+    uint32_t bezels[SKIN_COUNT];
+    for (int skin = 0; skin < SKIN_COUNT; ++skin) {
+        struct ui mock = {.page = PLAY, .prefs = {[THEME] = skin}};
+        image = view_draw(&mock, (struct digamma_video){frame[0][0], 160, 144, sizeof frame[0]});
+        if (skin == SKIN_RAYQUAZA_SP) {
+            snapshot(directory, "sp-gb");
+            image = view_draw(&mock,(struct digamma_video){gba[0][0], 240, 160, sizeof gba[0]});
+            CHECK(image[4*(PC_WIDTH*108+102)] == gba[0][0][2]);
+            CHECK(image[4*(PC_WIDTH*547+761)] == gba[159][239][2]);
+        } else {
+            int top = skin == SKIN_PLAIN ? (PC_HEIGHT-778)/2 : 0;
+            const uint8_t *screen = image + 4*PC_WIDTH*top;
+            CHECK(screen[0] == frame[0][0][2] && screen[2] == frame[0][0][0]);
+            CHECK(screen[4*(778*PC_WIDTH-1)] == frame[143][159][2]);
+        }
+        bezels[skin] = sample(900);
+        for (int i = 0; i < skin; ++i) CHECK(bezels[skin] != bezels[i]);
+        if (names[skin]) snapshot(directory, names[skin]);
+        if (skin < SKIN_PIKACHU) continue;
+        mock.page = SETTINGS;
+        mock.cursor = THEME;
+        mock.prefs[MENU_STYLE] = (skin-SKIN_PIKACHU)%MENU_STYLES;
+        image = view_draw(&mock, (struct digamma_video){0});
+        char name[48];
+        snprintf(name, sizeof name, "picker-%s", names[skin]);
+        snapshot(directory, name);
+    }
 }
 
 /* Exercise dense and empty layouts without adding files to the ROM library. */
@@ -383,6 +467,7 @@ int main(int argc, char **argv)
     CHECK(ui.prefs[MUTE] && ui.prefs[THEME] == 1 && !ui.prefs[BACKEND]);
     CHECK(step(0) == 1 && step(EXIT_APP) == -1);
     mock_views(argv[1]);
+    check_sp_display();
     theme_preview(argv[1]);
     digamma_shutdown();
     check_gba_controls(1);
