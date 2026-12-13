@@ -44,6 +44,14 @@ static const struct palette palettes[] = {
         INK(0x310f42), INK(0x44154f), INK(0x86517d), INK(0xf4b1d6), INK(0xfff6fd),
         INK(0xffcee4), INK(0xffafd3), INK(0xffd9e7), INK(0x450e46), INK(0x682055), INK(0xffcb83)
     },
+    [GOLDEN_HOUR_DARK] = {
+        INK(0x0a0d1e), INK(0x17192e), INK(0x494362), INK(0xd2a995), INK(0xfff6eb),
+        INK(0xe6cfcb), INK(0xffca80), INK(0xffbf72), INK(0x281526), INK(0x39293a), INK(0xffae87)
+    },
+    [VICE_PINK_DARK] = {
+        INK(0x0e0614), INK(0x1c0d23), INK(0x593453), INK(0xe88cb8), INK(0xfff2fa),
+        INK(0xeac4db), INK(0xff83bd), INK(0xff75ae), INK(0x280a20), INK(0x40172f), INK(0xffbe89)
+    },
 };
 
 static int is_glass(enum menu_style s)
@@ -176,7 +184,7 @@ static void commands(const struct ui *u)
 static void heading(const char *title, const char *sub)
 {
     int font = measure(title,TITLE) > 265 ? COMPACT : TITLE;
-    COLORREF brand = is_coast(style) ? INK(0xffe0c6) : look->accent;
+    COLORREF brand = style == GOLDEN_HOUR || style == VICE_PINK ? INK(0xffe0c6) : look->accent;
     mobile_glyph(38,35,PAD,brand);
     label(57,19,200,30,BRAND,brand,"Digamma",DT_LEFT);
     label(25,49,389,56,font,is_coast(style) ? INK(0xffffff) : look->text,title,DT_LEFT);
@@ -189,12 +197,12 @@ static int tile(const struct ui *u, int row, int count, int selected)
 {
     int settings = u->page == SETTINGS, home = u->page == HOME;
     if (is_glass(style) || is_coast(style)) {
-        int y = 151 + row*(settings ? 54 : 63), h = settings ? 48 : 55;
+        int y = 151 + row*(settings ? 47 : 63), h = settings ? 42 : 55;
         if (is_coast(style)) coast_panel(17,y,398,h,settings ? 14 : 17,selected);
         else lens(17,y,398,h,settings ? 19 : 23,selected);
         return y+h/2;
     }
-    int h = settings ? 53 : 60;
+    int h = settings ? 46 : 60;
     int y = 149 + h*row + (home && row >= SYSTEMS ? 16 + (row-SYSTEMS)*9 : 0);
     int first = !row || (home && row >= SYSTEMS);
     int last = row == count-1 || (home && row >= SYSTEMS-1);
@@ -224,7 +232,7 @@ static void badge(int x, int y, int system, enum symbol id, int selected, int co
     COLORREF ink = selected ? look->on_focus : look->text;
     if (is_coast(style)) {
         ink = selected ? look->on_focus : look->accent;
-        round_box(x-18,y-18,36,36,18,selected ? (style == VICE_PINK ? INK(0xffb4d2) : INK(0x95406d)) : look->key);
+        round_box(x-18,y-18,36,36,18,selected ? shores[style].badge : look->key);
     } else if (!is_glass(style)) {
         surface(x-18,y-18,36,36,9,9,top[color],bottom[color]);
         ink = INK(0xffffff);
@@ -263,24 +271,28 @@ static void home_view(const struct ui *u)
 }
 
 static const char *style_names[MENU_STYLES] = {
-    "iPhone","iPhone Dark","Liquid Glass","Liquid Glass Dark","Golden Hour","Vice Pink"
+    "iPhone","iPhone Dark","Liquid Glass","Liquid Glass Dark","Golden Hour","Vice Pink",
+    "Golden Hour Dark","Vice Pink Dark"
 };
 
 static void style_picker(void)
 {
     static const char *const captions[MENU_STYLES][2] = {
         {"iPhone","Light"}, {"iPhone","Dark"}, {"Glass","Light"},
-        {"Glass","Dark"}, {"Golden","Hour"}, {"Vice","Pink"}
+        {"Glass","Dark"}, {"Golden","Hour"}, {"Vice","Pink"},
+        {"Golden","Hour Dark"}, {"Vice Pink","Dark"}
     };
-    for (int i = 0; i < MENU_STYLES; ++i) {
+    /* Keep the selection centered, with two neighbors in each direction. */
+    for (int offset = -2; offset <= 2; ++offset) {
+        int i = (style + MENU_STYLES + offset) % MENU_STYLES;
         const struct palette *p = &palettes[i];
-        int x = 27+i*65, active = i == (int)style;
+        int x = 190+offset*77, active = offset == 0;
         COLORREF top = p->background, bottom = p->background;
         if (i == LIQUID_GLASS) top = INK(0x2786c9);
         if (i == LIQUID_GLASS_DARK) top = INK(0x45408c);
-        if (i == GOLDEN_HOUR) { top = INK(0x575baf); bottom = INK(0xffba69); }
-        if (i == VICE_PINK) { top = INK(0xb72e92); bottom = INK(0xff6894); }
-        round_box(x,538,53,65,11,active ? look->accent : look->line);
+        if (is_coast(i)) { top = INK(shores[i].sky[0]); bottom = INK(shores[i].sky[3]); }
+        if (active) round_box(x-3,535,59,71,14,look->accent);
+        round_box(x,538,53,65,11,active ? look->background : look->line);
         surface(x+3,541,47,59,8,8,top,bottom);
         round_box(x+8,548,21,4,2,is_coast(i) ? INK(0xffffff) : p->text);
         for (int k = 0; k < 2; ++k) {
@@ -291,8 +303,8 @@ static void style_picker(void)
             round_box(x+20,y+5,18-4*k,4,2,ink);
         }
         COLORREF ink = active ? look->accent : look->secondary;
-        label(x-6,608,65,21,MONO,ink,captions[i][0],DT_CENTER);
-        label(x-6,628,65,21,MONO,ink,captions[i][1],DT_CENTER);
+        label(x-12,608,77,21,MONO,ink,captions[i][0],DT_CENTER);
+        label(x-12,628,77,21,MONO,ink,captions[i][1],DT_CENTER);
     }
 }
 
@@ -340,14 +352,14 @@ static void skin_picker(int selected)
 
 static void settings_view(const struct ui *u)
 {
-    static const char *names[] = {"Game skin","Scale","Video","Buttons","Audio","Cores","Menu style"};
+    static const char *names[] = {"Game skin","Scale","Video","Buttons","Audio","Cores","Menu style","GTA sticks"};
     static const char *values[OPTIONS][2] = {
         [SCALING] = {"Fit","Integer"}, [VIDEO] = {"Native","30 FPS"},
         [SWAP] = {"Standard","Swap A / B"}, [MUTE] = {"On","Muted"},
-        [BACKEND] = {"Preferred","Built-in"}
+        [BACKEND] = {"Preferred","Built-in"}, [GTA_STICKS] = {"Off","On"}
     };
-    static const enum symbol icons[] = {PALETTE,SCALE,SCREEN,PAD,SPEAKER,CHIP,STYLE};
-    static const int colors[] = {4,1,5,2,3,6,0};
+    static const enum symbol icons[] = {PALETTE,SCALE,SCREEN,PAD,SPEAKER,CHIP,STYLE,STICKS};
+    static const int colors[] = {4,1,5,2,3,6,0,7};
     static const char *notes[OPTIONS][2] = {
         [SCALING] = {"Fit fills the available space and keeps the original proportions.",
                      "Integer scaling preserves an even grid of square pixels."},
@@ -355,12 +367,16 @@ static void settings_view(const struct ui *u)
                    "Limit display updates to 30 FPS. The game still runs at its original speed."},
         [SWAP] = {"The two main buttons follow the controls shown in the help screen.",
                   "Swap the two main buttons on both keyboard and controller."},
+        [GTA_STICKS] = {"Both sticks are disabled during controller lock. Turn on to move and look around in GTA VI.",
+                        "While locked, move in GTA VI with the left stick and look around with the right. The D-pad stays in Digamma."},
         [MUTE] = {"Play through the default Windows audio device.",
                   "Silence the cartridge while keeping game audio available outside Digamma."},
         [BACKEND] = {"Use installed libretro cores, with built-in fallbacks. Switching closes the game and uses separate saves.",
                      "Use Digamma's original cores. Switching closes the game and uses separate saves."}
     };
     char subtitle[64] = "Saved automatically";
+    if (u->cursor == MENU_STYLE)
+        snprintf(subtitle,sizeof subtitle,"Style %d of %d  /  Auto-save on",style+1,MENU_STYLES);
     if (u->cursor == THEME)
         snprintf(subtitle,sizeof subtitle,"Skin %d of %d  /  Auto-save on",u->prefs[THEME]+1,pc_skin_count());
     heading("Settings",subtitle);
@@ -476,7 +492,9 @@ static void play_view(const struct ui *u, struct digamma_video v)
         round_box(23,651,386,95,19,INK(0x101824));
         mobile_glyph(54,699,PAD,accent);
         label(81,658,314,25,BRAND,accent,
-              unlocked ? "Controller shortcuts on" : "Controller locked to game",DT_LEFT);
+              unlocked ? "Controller shortcuts on" :
+              u->phone_host && u->prefs[GTA_STICKS] ? "Buttons locked  /  GTA sticks on" :
+              "Controller locked to game",DT_LEFT);
         label(81,684,314,25,SMALL,INK(0xf4f7ff),unlocked ? "RB = Start     LT = Sound" :
               genesis ? "Menu = Start     View = Mode" : "Menu = Start     View = Select",DT_LEFT);
         label(81,709,314,25,SMALL,INK(0xf4f7ff),

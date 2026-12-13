@@ -6,20 +6,27 @@
 
 enum screen { HOME, LIBRARY, SETTINGS, PLAY };
 /* Option IDs are byte offsets in preferences.bin. Append new settings. */
-enum option { THEME, SCALING, VIDEO, SWAP, MUTE, BACKEND, MENU_STYLE, OPTIONS };
+enum option { THEME, SCALING, VIDEO, SWAP, MUTE, BACKEND, MENU_STYLE, GTA_STICKS, OPTIONS };
 /* Stored IDs and artwork resource order are stable, including Plain at 2. */
 enum game_skin {
     SKIN_BLACK, SKIN_PINK, SKIN_PLAIN, SKIN_PIKACHU, SKIN_BULBASAUR,
     SKIN_CHARMANDER, SKIN_SQUIRTLE, SKIN_RAYQUAZA_SP, SKIN_COUNT
 };
 /* Append new styles to preserve stored menu selections. */
-enum menu_style { IPHONE, IPHONE_DARK, LIQUID_GLASS, LIQUID_GLASS_DARK, GOLDEN_HOUR, VICE_PINK, MENU_STYLES };
+enum menu_style {
+    IPHONE, IPHONE_DARK, LIQUID_GLASS, LIQUID_GLASS_DARK, GOLDEN_HOUR, VICE_PINK,
+    GOLDEN_HOUR_DARK, VICE_PINK_DARK, MENU_STYLES
+};
 enum { ROWS = 7, SYSTEMS = DIGAMMA_SECTION_COUNT };
 
-/* Display the cyclic list starting at Menu Style without changing saved IDs. */
+/* Keep related settings together without changing saved IDs. */
 static inline enum option option_at_row(int row)
 {
-    return (enum option)((MENU_STYLE + row) % OPTIONS);
+    static const enum option order[] = {
+        MENU_STYLE, THEME, SCALING, VIDEO, SWAP, GTA_STICKS, MUTE, BACKEND
+    };
+    _Static_assert(sizeof order / sizeof *order == OPTIONS, "List each setting");
+    return order[row];
 }
 
 struct ui {
@@ -28,7 +35,7 @@ struct ui {
     const char *games[DIGAMMA_ROM_LIMIT];
     uint8_t prefs[OPTIONS];
     char loaded[DIGAMMA_ROM_KEY_MAX + 1], notice[200];
-    int retro, help, pad_shortcuts, pad_hint;
+    int retro, help, pad_shortcuts, pad_hint, phone_host;
 };
 
 int view_init(void);

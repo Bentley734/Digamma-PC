@@ -37,6 +37,8 @@ Open **Settings → Menu style** and press left or right on the D-pad or keyboar
 | Liquid Glass Dark | Midnight background, violet and cyan reflections and a pale lavender selection |
 | Golden Hour | Blue, lavender and gold sky with palm silhouettes, cream panels and a plum selection |
 | Vice Pink | Magenta and pink sky with palm silhouettes, deep purple panels and a blush selection |
+| Golden Hour Dark | Midnight blue sky, a gold crescent moon, navy panels and an amber selection |
+| Vice Pink Dark | Plum sky, a pink crescent moon, near-black panels and a bright pink selection |
 
 In **Settings → Game skin**, press left or right to cycle through the skins. The center preview shows your selection. It saves automatically across both players and all six systems, independently of the menu style. The original translucent skin is now named Atomic Pink. It keeps its saved slot. Atomic Purple is a separate PNG.
 
@@ -82,7 +84,11 @@ bsnes manages its own `saves/<stem>.srm` file. Return to the library or close th
 
 In menus, use the D-pad or arrows to navigate and change pages. **A** or **Enter** opens an item. **Y** or **R** refreshes the library or skins. **B** or **Backspace** goes back one level and closes Digamma from the main menu.
 
-Both the phone and the desktop player ignore analog stick movement. PlayStation button names assume a controller mapped to XInput. Native SDL and DualSense input are unverified. Windows audio goes to the default playback device. Set the optional `DIGAMMA_KEY` environment variable to a function key before starting VODKA to override F11. Avoid VODKA's existing shortcuts.
+**Settings → GTA sticks** is off by default. Turn it on to walk with the left stick and control the camera with the right stick in GTA VI while the controller is locked to Digamma. The setting saves automatically and applies when you start or resume a cartridge in VODKA. In both modes, the D-pad controls the cartridge and the emulator ignores analog movement.
+
+During locked play, Digamma keeps Xbox and standard SDL3 buttons, stick clicks and triggers from activating the phone. It stops pending controller vibration when the lock starts. The emulator still receives its controls through XInput and plays game audio normally. To restore phone input and feedback, press **L3 + R3** and release all buttons and triggers, or leave Digamma. Your system controller settings stay unchanged.
+
+PlayStation button names assume a controller mapped to XInput. Native DualSense input is unverified. Windows audio goes to the default playback device. Set the optional `DIGAMMA_KEY` environment variable to a function key before starting VODKA to override F11. Avoid VODKA's existing shortcuts.
 
 ## Install or update from source
 
@@ -102,6 +108,8 @@ python -m pc.vodka.build --test
 The full build fetches the pinned GPL renderer and its locked Cargo dependencies. For just the desktop player run `python build_pc.py --desktop` without Rust. Build outputs are `build/pc/Digamma.dll` and `build/pc/Digamma/`. Install those two items only. For a custom installation pass `-Destination 'D:\VODKA\mods'`. The installer refuses differing files unless you pass `-Update`, which backs up replaced files. It never copies ROMs, saves or preferences. To disable the mod, close the game and disable Digamma in VODKA's Mods tab. Keep the Digamma subfolder for its library and desktop player.
 
 ### Verification
+
+Set `$env:DIGAMMA_TEST_SDL = "$env:LOCALAPPDATA\VODKA\SDL3.dll"` before `python build_pc.py --test` to include an isolated virtual controller test. It checks both GTA sticks settings, custom axis mappings, buttons, D-pad diagonals, triggers and vibration during lock, through reconnection and after release.
 
 The player suite generates original test cartridges under `build/pc/tests/roms` and checks the library, menus, installed cores, input, pixels, audio, preferences and saves with isolated data. Captured PNG frames are under `build/pc/tests`. The renderer tests work without launching the game. For local compatibility checks, set the following variables before the renderer test. Use the Agility setting only with a compatible 1.620 runtime.
 

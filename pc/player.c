@@ -6,6 +6,7 @@
 #include "save_file.h"
 #include "sound.h"
 #include "skins.h"
+#include "vodka/quiet_pad.h"
 
 #include <windows.h>
 #include <xinput.h>
@@ -33,10 +34,15 @@ static double next_frame, next_save, next_video, repeat;
 static int pad_chord, pad_back_pending, genesis_pad;
 static unsigned pad_wait_release;
 static double hint_until;
-static const uint8_t choices[OPTIONS] = {SKIN_COUNT, 2, 2, 2, 2, 2, MENU_STYLES};
+static const uint8_t choices[OPTIONS] = {SKIN_COUNT, 2, 2, 2, 2, 2, MENU_STYLES, 2};
 static double next_skin_scan;
+static double next_pad_scan;
 /* Keep the legacy byte profile for built-ins. The sorted position of a PNG
  * is transient, so custom profiles store the filename stem in UTF-16. */
+struct custom_profile_v1 {
+    uint8_t prefs[7], version;
+    wchar_t name[MAX_PATH];
+};
 struct custom_profile {
     uint8_t prefs[OPTIONS], version;
     wchar_t name[MAX_PATH];
@@ -79,6 +85,41 @@ static void open_shelf(int section)
         if ((int)digamma_rom_section(library.names[i]) == section) ui.games[n++] = library.names[i];
 }
 
+static void load_preferences(void)
+{
+    uint8_t data[OPTIONS] = {0};
+    int status = digamma_read_save(settings,data,sizeof data);
+    /* Older built-in profiles lack the sticks option and sometimes style. */
+    if (status == GB_CORE_LOAD_SAVE_FORMAT)
+        status = digamma_read_save(settings,data,GTA_STICKS);
+    if (status == GB_CORE_LOAD_SAVE_FORMAT)
+        status = digamma_read_save(settings,data,MENU_STYLE);
+    if (status == GB_CORE_LOAD_SAVE_FORMAT) {
+        struct custom_profile profile = {0};
+        status = digamma_read_save(settings,(uint8_t *)&profile,sizeof profile);
+        if (!status) {
+            if (profile.version != 2 || profile.name[MAX_PATH-1]) return;
+            memcpy(data,profile.prefs,sizeof data);
+            wcscpy(preferred_skin,profile.name);
+        }
+    }
+    if (status == GB_CORE_LOAD_SAVE_FORMAT) {
+        /* In version 1 the new option's byte was the version marker. */
+        struct custom_profile_v1 old = {0};
+        status = digamma_read_save(settings,(uint8_t *)&old,sizeof old);
+        if (!status) {
+            if (old.version != 1 || old.name[MAX_PATH-1]) return;
+            memcpy(data,old.prefs,sizeof old.prefs);
+            data[GTA_STICKS] = 0;
+            wcscpy(preferred_skin,old.name);
+        }
+    }
+    if (status) return;
+    for (int i = 0; i < OPTIONS; ++i)
+        if (data[i] < choices[i]) ui.prefs[i] = data[i];
+    if (preferred_skin[0]) refresh_skins(0,0);
+}
+
 static int init(void)
 {
     extern IMAGE_DOS_HEADER __ImageBase;
@@ -99,6 +140,8 @@ static int init(void)
     if (!view_init()) return 0;
     preferred_skin[0] = 0;
     next_skin_scan = 0;
+    ui.phone_host = GetModuleHandleW(L"Digamma.dll") != NULL;
+    next_pad_scan = 0;
 
     /* The desktop player and VODKA can share a library, never a save writer. */
     snprintf(file, sizeof file, "%s\\player.lock", saves);
@@ -106,22 +149,7 @@ static int init(void)
     if (lock == INVALID_HANDLE_VALUE) {
         notice("Close the other Digamma player and check the saves folder.");
     } else {
-        uint8_t data[OPTIONS] = {[MENU_STYLE] = IPHONE};
-        int status = digamma_read_save(settings, data, sizeof data);
-        /* Six-byte profiles have no menu style. Upgrade on the next edit. */
-        if (status == GB_CORE_LOAD_SAVE_FORMAT)
-            status = digamma_read_save(settings, data, MENU_STYLE);
-        if (status == GB_CORE_LOAD_SAVE_FORMAT) {
-            struct custom_profile profile = {0};
-            status = digamma_read_save(settings,(uint8_t *)&profile,sizeof profile);
-            if (!status && profile.version == 1 && !profile.name[MAX_PATH-1]) {
-                memcpy(data,profile.prefs,OPTIONS);
-                wcscpy(preferred_skin,profile.name);
-            }
-        }
-        if (!status)
-            for (int i = 0; i < OPTIONS; ++i) if (data[i] < choices[i]) ui.prefs[i] = data[i];
-        if (preferred_skin[0]) refresh_skins(0,0);
+        load_preferences();
         scan();
     }
     initialized = 1;
@@ -217,6 +245,8 @@ static void pause_game(void)
 
 static void suspend(void)
 {
+    quiet_pad(PAD_NORMAL,0);
+    next_pad_scan = 0;
     if (ui.page == PLAY) pause_game();
     armed = ui.help = edges = 0;
     visible = 0;
@@ -246,7 +276,7 @@ static void change(int option, int step)
         int index = ui.prefs[THEME];
         wcscpy(preferred_skin,index < SKIN_COUNT ? L"" : pc_skin_get(index)->name);
     }
-    struct custom_profile profile = {.version = 1};
+    struct custom_profile profile = {.version = 2};
     memcpy(profile.prefs,ui.prefs,OPTIONS);
     if (preferred_skin[0]) {
         profile.prefs[THEME] = SKIN_BLACK;
@@ -279,6 +309,15 @@ static int menu(unsigned pressed, double now)
     if (!count) return 0;
     int dy = !!(pressed & DIGAMMA_DOWN) - !!(pressed & DIGAMMA_UP);
     int dx = !!(pressed & DIGAMMA_RIGHT) - !!(pressed & DIGAMMA_LEFT);
+    if (ui.page == SETTINGS) {
+        for (int row = 0; row < count; ++row) {
+            if ((int)option_at_row(row) != ui.cursor) continue;
+            ui.cursor = option_at_row((row + count + dy) % count);
+            break;
+        }
+        if (dx || (pressed & CONFIRM)) change(ui.cursor, dx ? dx : 1);
+        return 0;
+    }
     ui.cursor = (ui.cursor + count + dy) % count;
     if (ui.page == LIBRARY) {
         ui.cursor += dx * ROWS;
@@ -286,9 +325,7 @@ static int menu(unsigned pressed, double now)
         if (ui.cursor >= count) ui.cursor = count - 1;
         ui.first = ui.cursor / ROWS * ROWS;
     }
-    if (ui.page == SETTINGS) {
-        if (dx || (pressed & CONFIRM)) change(ui.cursor, dx ? dx : 1);
-    } else if (pressed & CONFIRM) {
+    if (pressed & CONFIRM) {
         if (ui.page == HOME && ui.cursor < SYSTEMS) open_shelf(ui.cursor);
         else if (ui.page == HOME && ui.cursor == SYSTEMS) {
             refresh_skins(now,0);
@@ -429,7 +466,15 @@ static unsigned gamepad_input(const XINPUT_GAMEPAD *p, enum screen page)
     return pad;
 }
 
-static unsigned controls(void)
+/* Keep the phone quiet through the unlock chord and any other held
+ * buttons. Analog stick drift must never prevent the handoff. */
+static int buttons_held(const XINPUT_GAMEPAD *p)
+{
+    return p->wButtons != 0 || p->bLeftTrigger > XINPUT_GAMEPAD_TRIGGER_THRESHOLD ||
+           p->bRightTrigger > XINPUT_GAMEPAD_TRIGGER_THRESHOLD;
+}
+
+static unsigned controls(int *pad_held)
 {
     static const struct { int vk; unsigned action; } bindings[] = {
         {VK_UP, DIGAMMA_UP}, {VK_DOWN, DIGAMMA_DOWN}, {VK_LEFT, DIGAMMA_LEFT},
@@ -444,7 +489,11 @@ static unsigned controls(void)
         if (down(bindings[i].vk)) keys |= bindings[i].action;
 
     XINPUT_STATE state;
-    if (!XInputGetState(0, &state)) pad = gamepad_input(&state.Gamepad, ui.page);
+    *pad_held = 0;
+    if (!XInputGetState(0, &state)) {
+        pad = gamepad_input(&state.Gamepad, ui.page);
+        *pad_held = buttons_held(&state.Gamepad);
+    }
     if ((pad || keys) && ui.pad != !!pad) {
         ui.pad = !!pad;
         dirty = 1;
@@ -493,6 +542,12 @@ static int tick(double now, unsigned held, const uint8_t **frame)
     return ui.page == PLAY && !ui.pad_shortcuts ? FRAME_PAD_LOCKED : 1;
 }
 
+static enum pad_route controller_route(void)
+{
+    if (ui.page != PLAY || ui.pad_shortcuts) return PAD_NORMAL;
+    return ui.prefs[GTA_STICKS] ? PAD_STICKS : PAD_QUIET;
+}
+
 int digamma_update(int show, const uint8_t **frame)
 {
     if (!show || !frame) {
@@ -503,7 +558,18 @@ int digamma_update(int show, const uint8_t **frame)
     LARGE_INTEGER counter, frequency;
     QueryPerformanceCounter(&counter);
     QueryPerformanceFrequency(&frequency);
-    int result = tick((double)counter.QuadPart / frequency.QuadPart, controls(), frame);
+    double now = (double)counter.QuadPart / frequency.QuadPart;
+    int pad_held;
+    int result = tick(now, controls(&pad_held), frame);
     if (result < 0) suspend();
+    else if (ui.phone_host) {
+        /* Apply the profile even on polls without a frame. On unlock, wait
+         * for release so a held button cannot click the phone underneath. */
+        enum pad_route route = controller_route();
+        if (route == PAD_NORMAL || now >= next_pad_scan) {
+            quiet_pad(route,pad_held);
+            next_pad_scan = route == PAD_NORMAL ? 0 : now+0.25;
+        }
+    }
     return result;
 }

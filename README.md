@@ -2,17 +2,19 @@
 
 Play Game Boy, Game Boy Color, Game Boy Advance, NES, Super Nintendo and Genesis cartridges on the GTA VI phone or in a standalone Windows player. Both share your library, saves and settings. No FruitBasket or RetroArch installation is required.
 
-**[Download v0.4.2 for Windows x64](https://github.com/Bentley734/Digamma-PC/releases/download/v0.4.2/Digamma-PC-v0.4.2-win64.zip)** · [Controls](pc/README.md#controls) · [Build from source](pc/README.md#install-or-update-from-source) · [PS5 guide](PS5.md)
+**[Download v0.4.3 for Windows x64](https://github.com/Bentley734/Digamma-PC/releases/download/v0.4.3/Digamma-PC-v0.4.3-win64.zip)** · [Controls](pc/README.md#controls) · [Build from source](pc/README.md#install-or-update-from-source) · [PS5 guide](PS5.md)
 
-| Golden Hour | Vice Pink |
-| :---: | :---: |
-| ![Golden Hour library with a lavender and gold sky](docs/golden-hour.png) | ![Vice Pink library with a pink sky and palm silhouettes](docs/vice-pink.png) |
+Turn on **[Settings → GTA sticks](docs/gta-sticks.png)** to walk and look around in GTA VI while playing a cartridge. The D-pad and buttons stay with Digamma.
+
+| Golden Hour | Golden Hour Dark | Vice Pink | Vice Pink Dark |
+| :---: | :---: | :---: | :---: |
+| ![Lavender and gold sky](docs/golden-hour.png) | ![Moonlit palms and amber selection](docs/golden-hour-dark.png) | ![Pink sky and palm silhouettes](docs/vice-pink.png) | ![Plum sky and bright pink selection](docs/vice-pink-dark.png) |
 
 | iPhone | iPhone Dark | Liquid Glass | Liquid Glass Dark |
 | :---: | :---: | :---: | :---: |
 | ![Light grouped library](docs/library.png) | ![Dark grouped library](docs/iphone-dark.png) | ![Blue and teal glass library](docs/liquid-glass.png) | ![Midnight glass library](docs/liquid-glass-dark.png) |
 
-Open **Settings → Menu style** to switch between the six looks. Use the D-pad or arrow keys to preview each one. Your choice saves automatically. The default is iPhone.
+Open **Settings → Menu style** to switch between the eight styles. Use the D-pad or arrow keys to preview each one. Your choice saves automatically. The default is iPhone.
 
 ## Gameplay skins
 
@@ -41,9 +43,11 @@ The phone mod targets **VODKA 0.7.0** and **GTA VI 1.0.2.1**.
 
 On a controller, use the **D-pad** for movement. In a game list, press **B** to return to the system list. Release it and press again to close Digamma.
 
-**Games start with the controller locked to the emulator.** Use **Start / Menu** for Start and **Select / View** for Select (Mode on Genesis). **LB / RB** are L and R on GBA and SNES. B stays in the game. Analog stick movement is ignored.
+**Games start with the controller locked to the emulator.** Use **Start / Menu** for Start and **Select / View** for Select (Mode on Genesis). **LB / RB** are L and R on GBA and SNES. B stays in the game. The lock filters button presses and D-pad movement to keep the phone from beeping or vibrating.
 
-Click **L3 + R3** together and release both to restore the [shortcut profile](docs/pad-mode.png). **RB** also sends Start and **RT** takes over R. Tap **R3** to go back, hold **L3** for controls or press **LT** to toggle sound. Click both sticks together again to lock.
+**GTA sticks** defaults to **Off**. With it **On**, the left stick moves your character and the right stick controls the camera in GTA VI. The [lock message](docs/pad-sticks.png) shows when the setting is active. The emulator ignores both sticks in either mode.
+
+Click **L3 + R3** together and release all buttons and triggers to restore the [shortcut profile](docs/pad-mode.png). **RB** also sends Start and **RT** takes over R. Tap **R3** to go back, hold **L3** for controls or press **LT** to toggle sound. Click both sticks together again to lock.
 
 ## Play on the desktop
 

@@ -1,8 +1,10 @@
 """Build the shared native phone player, desktop preview and VODKA adapter."""
 
 from pathlib import Path
+import os
 import shutil
 import subprocess
+import sys
 from tempfile import TemporaryDirectory
 
 from PIL import Image
@@ -89,6 +91,10 @@ def player(builder, test=False):
     libs = ["-lgdi32", "-lwinmm", "-lxinput1_4", "-lole32", "-lwindowscodecs"]
     if test:
         out = OUTPUT / "tests"
+        if os.environ.get("DIGAMMA_TEST_SDL"):
+            bridge = builder.link(out / "quiet_pad_test.dll",
+                                  [builder.compile("pc/vodka/quiet_pad_test.c", flags)], ["-shared"])
+            run(sys.executable, "-I", "-B", ROOT / "pc/vodka/test_quiet_pad.py", bridge)
         with TemporaryDirectory(dir=out) as scratch:
             tmp = Path(scratch)
             shutil.copytree(out / "roms", tmp / "roms")
@@ -97,8 +103,9 @@ def player(builder, test=False):
             shutil.copyfile(ROOT / "assets/rayquaza-sp.png", tmp / "incoming/Surprise.PNG")
             exe = builder.link(tmp / "player_test.exe", [builder.compile("pc/player_test.c"), *parts], libs)
             subprocess.run([exe, out], cwd=ROOT, check=True, timeout=60)
-        menus = [f"{style}-{screen}" for style in ("iphone", "iphone-dark", "glass", "glass-dark",
-                                                  "golden-hour", "vice-pink")
+        styles = ("iphone", "iphone-dark", "glass", "glass-dark",
+                  "golden-hour", "vice-pink", "golden-hour-dark", "vice-pink-dark")
+        menus = [f"{style}-{screen}" for style in styles
                  for screen in ("home", "settings", "shelf", "resume", "pause", "empty", "skins")]
         panels = [name for name in SKINS if name]
         pickers = [f"picker-{name}" for name in SKINS[3:]]
@@ -106,7 +113,7 @@ def player(builder, test=False):
             "custom-sp", "picker-custom", "picker-pink", "picker-purple", "picker-yellow"]
         for name in (*menus, *panels, *pickers, *drops, "sp-gb", "home", "library", "settings", "help",
                      "resume", "shelf", "empty", "cores", "purple", "pad-help", "notice", "theme-preview",
-                     "pad-locked", "pad-unlocked"):
+                     "pad-locked", "pad-unlocked", "pad-sticks", "gta-sticks"):
             frame = (out / (name + ".bgra")).read_bytes()
             if name in ("rayquaza-sp", "sp-gb"):
                 artwork = (OUTPUT / "assets/rayquaza-sp.bgra").read_bytes()

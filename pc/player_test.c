@@ -27,6 +27,29 @@ static void check_axes(XINPUT_GAMEPAD p, enum screen page, unsigned expected)
 
 static void check_gamepad(void)
 {
+    /* Every digital button and either trigger delay the return to VODKA.
+     * Releasing the stick clicks alone is insufficient while a D-pad
+     * direction is still down. Stick motion never delays that return. */
+    XINPUT_GAMEPAD held = {.sThumbLX = INT16_MIN, .sThumbRY = INT16_MAX};
+    CHECK(!buttons_held(&held));
+    for (unsigned bit = 0; bit < 16; ++bit) {
+        held.wButtons = (WORD)(1u << bit);
+        CHECK(buttons_held(&held));
+    }
+    held.wButtons = XINPUT_GAMEPAD_Y | XINPUT_GAMEPAD_DPAD_UP |
+                    XINPUT_GAMEPAD_LEFT_THUMB | XINPUT_GAMEPAD_RIGHT_THUMB;
+    CHECK(buttons_held(&held));
+    held.wButtons &= XINPUT_GAMEPAD_DPAD_UP;
+    CHECK(buttons_held(&held));
+    held.wButtons = 0;
+    held.bLeftTrigger = held.bRightTrigger = XINPUT_GAMEPAD_TRIGGER_THRESHOLD;
+    CHECK(!buttons_held(&held));
+    held.bLeftTrigger++;
+    CHECK(buttons_held(&held));
+    held.bLeftTrigger = 0;
+    held.bRightTrigger++;
+    CHECK(buttons_held(&held));
+
     static const struct { WORD buttons; unsigned expected; } cases[] = {
         {0, 0},
         {XINPUT_GAMEPAD_DPAD_UP, DIGAMMA_UP},
@@ -94,6 +117,8 @@ static int step(unsigned held)
     image = NULL;
     int result = tick(now, held, &image);
     CHECK(!audio && (result <= 0 || image));
+    if (ui.page != PLAY || ui.pad_shortcuts) CHECK(controller_route() == PAD_NORMAL);
+    else CHECK(controller_route() == (ui.prefs[GTA_STICKS] ? PAD_STICKS : PAD_QUIET));
     if (result > 0)
         CHECK(result == (ui.page == PLAY && !ui.pad_shortcuts ? FRAME_PAD_LOCKED : 1));
     return result > 0 ? 1 : result;
@@ -108,10 +133,25 @@ static void press(unsigned keys)
 static void check_menu_preferences(void)
 {
     /* Use the scratch settings path initialized by the preceding player run. */
+    static const uint8_t old_style[] = {SKIN_PINK, 0, 1, 0, 1, 0, GOLDEN_HOUR_DARK};
+    CHECK(!digamma_replace_save(settings, old_style, sizeof old_style));
+    CHECK(init() && lock != INVALID_HANDLE_VALUE);
+    CHECK(!memcmp(ui.prefs,old_style,sizeof old_style) && !ui.prefs[GTA_STICKS]);
+    press(DIGAMMA_UP);
+    press(CONFIRM);
+    for (int i = 0; i < 3; ++i) press(DIGAMMA_UP);
+    CHECK(ui.page == SETTINGS && ui.cursor == GTA_STICKS);
+    press(CONFIRM);
+    CHECK(ui.prefs[GTA_STICKS] && controller_route() == PAD_NORMAL);
+    digamma_shutdown();
+    CHECK(init() && lock != INVALID_HANDLE_VALUE);
+    CHECK(!memcmp(ui.prefs,old_style,sizeof old_style) && ui.prefs[GTA_STICKS]);
+    digamma_shutdown();
+
     static const uint8_t legacy[] = {2, 1, 1, 1, 1, 1};
     CHECK(!digamma_replace_save(settings, legacy, sizeof legacy));
     CHECK(init() && lock != INVALID_HANDLE_VALUE);
-    CHECK(!memcmp(ui.prefs, legacy, sizeof legacy) && ui.prefs[MENU_STYLE] == IPHONE);
+    CHECK(!memcmp(ui.prefs, legacy, sizeof legacy) && ui.prefs[MENU_STYLE] == IPHONE && !ui.prefs[GTA_STICKS]);
     uint8_t original[sizeof legacy] = {0};
     CHECK(!digamma_read_save(settings, original, sizeof original));
     CHECK(!memcmp(original, legacy, sizeof legacy));
@@ -120,30 +160,32 @@ static void check_menu_preferences(void)
     press(DIGAMMA_UP);
     press(CONFIRM);
     CHECK(ui.page == SETTINGS);
-    static const int order[] = {MENU_STYLE, THEME, SCALING, VIDEO, SWAP, MUTE, BACKEND};
+    static const int order[] = {MENU_STYLE, THEME, SCALING, VIDEO, SWAP, GTA_STICKS, MUTE, BACKEND};
     for (int i = 0; i < OPTIONS; ++i) {
         CHECK(ui.cursor == order[i] && (int)option_at_row(i) == order[i]);
         press(DIGAMMA_DOWN);
     }
     CHECK(ui.cursor == MENU_STYLE);
-    press(CONFIRM);
-    CHECK(ui.prefs[MENU_STYLE] == IPHONE_DARK);
-    press(DIGAMMA_RIGHT);
-    CHECK(ui.prefs[MENU_STYLE] == LIQUID_GLASS);
-    press(DIGAMMA_RIGHT);
-    CHECK(ui.prefs[MENU_STYLE] == LIQUID_GLASS_DARK);
-    press(DIGAMMA_RIGHT);
-    CHECK(ui.prefs[MENU_STYLE] == GOLDEN_HOUR);
-    digamma_shutdown();
-    CHECK(init() && ui.prefs[MENU_STYLE] == GOLDEN_HOUR);
-    press(DIGAMMA_UP);
-    press(CONFIRM);
-    press(DIGAMMA_RIGHT);
-    CHECK(ui.prefs[MENU_STYLE] == VICE_PINK);
-    press(DIGAMMA_RIGHT);
-    CHECK(ui.prefs[MENU_STYLE] == IPHONE);
-    press(DIGAMMA_LEFT);
-    CHECK(ui.prefs[MENU_STYLE] == VICE_PINK && !memcmp(ui.prefs, legacy, sizeof legacy));
+    static const uint8_t styles[] = {
+        IPHONE, IPHONE_DARK, LIQUID_GLASS, LIQUID_GLASS_DARK,
+        GOLDEN_HOUR, VICE_PINK, GOLDEN_HOUR_DARK, VICE_PINK_DARK
+    };
+    _Static_assert(MENU_STYLES == sizeof styles, "Test every menu style");
+    for (int i = 1; i <= MENU_STYLES; ++i) {
+        press(i == 1 ? CONFIRM : DIGAMMA_RIGHT);
+        CHECK(ui.prefs[MENU_STYLE] == styles[i % MENU_STYLES]);
+        digamma_shutdown();
+        CHECK(init() && lock != INVALID_HANDLE_VALUE);
+        CHECK(ui.prefs[MENU_STYLE] == styles[i % MENU_STYLES]);
+        CHECK(!memcmp(ui.prefs, legacy, sizeof legacy));
+        press(DIGAMMA_UP);
+        press(CONFIRM);
+        CHECK(ui.page == SETTINGS && ui.cursor == MENU_STYLE);
+    }
+    for (int i = MENU_STYLES-1; i >= VICE_PINK; --i) {
+        press(DIGAMMA_LEFT);
+        CHECK(ui.prefs[MENU_STYLE] == styles[i]);
+    }
     digamma_shutdown();
 
     /* Start at legacy Plain, restart after every edit, then cycle backwards. */
@@ -282,6 +324,7 @@ static void check_gba_controls(int builtin)
     CHECK(init() && lock != INVALID_HANDLE_VALUE);
     ui.prefs[MUTE] = 1;
     ui.prefs[SWAP] = 0;
+    ui.prefs[GTA_STICKS] = 0;
     ui.prefs[BACKEND] = builtin;
     CHECK(step(0) == 1);
     open_shelf(DIGAMMA_SECTION_GBA);
@@ -289,6 +332,14 @@ static void check_gba_controls(int builtin)
     CHECK(ui.page == PLAY && !armed);
     XINPUT_GAMEPAD p = {.sThumbLX = INT16_MAX, .sThumbRY = INT16_MIN};
     CHECK(gba_color(p) == 4 && armed);  /* Red, idle even with sticks held. */
+    CHECK(controller_route() == PAD_QUIET);
+    ui.prefs[GTA_STICKS] = 1;
+    CHECK(gba_color(p) == 4 && controller_route() == PAD_STICKS);
+    p.wButtons = XINPUT_GAMEPAD_X;
+    CHECK(gba_color(p) == 4 && ui.page == PLAY && !ui.help && ui.prefs[MUTE]);
+    p.wButtons |= XINPUT_GAMEPAD_A | XINPUT_GAMEPAD_B;
+    CHECK(cartridge_input(gamepad_input(&p,ui.page),0,0) ==
+          (DIGAMMA_A | DIGAMMA_B | FB_DIGAMMA_TRIANGLE));
     p.wButtons = XINPUT_GAMEPAD_B;
     CHECK(!ui.pad_shortcuts && gba_color(p) == 5 && ui.page == PLAY); /* Magenta, B. */
     p.wButtons = XINPUT_GAMEPAD_DPAD_RIGHT;
@@ -313,7 +364,10 @@ static void snapshot(const char *directory, const char *name)
 /* Capture equivalent screens with short and long labels in every style. */
 static void style_snapshots(const char *directory, struct ui mock, const char *name)
 {
-    static const char *styles[] = {"iphone","iphone-dark","glass","glass-dark","golden-hour","vice-pink"};
+    static const char *styles[] = {
+        "iphone","iphone-dark","glass","glass-dark",
+        "golden-hour","vice-pink","golden-hour-dark","vice-pink-dark"
+    };
     _Static_assert(sizeof styles / sizeof *styles == MENU_STYLES, "Capture every menu style");
     uint32_t hashes[MENU_STYLES];
     for (int i = 0; i < MENU_STYLES; ++i) {
@@ -440,6 +494,10 @@ static void theme_preview(const char *directory)
         image = view_draw(&mock,(struct digamma_video){gba[0][0], 240, 160, sizeof gba[0]});
         snapshot(directory, on ? "pad-unlocked" : "pad-locked");
     }
+    mock.pad_shortcuts = 0;
+    mock.phone_host = mock.prefs[GTA_STICKS] = 1;
+    image = view_draw(&mock,(struct digamma_video){gba[0][0], 240, 160, sizeof gba[0]});
+    snapshot(directory,"pad-sticks");
 }
 
 static void fixture_path(wchar_t *out, const wchar_t *folder, const wchar_t *file)
@@ -535,11 +593,33 @@ static void check_custom_skins(const char *directory)
     CHECK(ui.prefs[THEME] == SKIN_COUNT+9);
     digamma_shutdown();
 
+    /* Read a v1 PNG profile, toggle GTA sticks, then verify both survive
+     * the next scan without treating the old version byte as an opt-in. */
+    struct custom_profile_v1 old = {
+        .prefs = {[MUTE] = 1, [MENU_STYLE] = LIQUID_GLASS}, .version = 1, .name = L"Surprise"
+    };
+    CHECK(sizeof old == 528 && !digamma_replace_save(settings,(const uint8_t *)&old,sizeof old));
+    CHECK(init() && lock != INVALID_HANDLE_VALUE && step(0) == 1);
+    CHECK(ui.prefs[THEME] == SKIN_COUNT+9 && !ui.prefs[GTA_STICKS]);
+    CHECK(ui.prefs[MUTE] && ui.prefs[MENU_STYLE] == LIQUID_GLASS);
+    press(DIGAMMA_UP);
+    press(CONFIRM);
+    for (int i = 0; i < 5; ++i) press(DIGAMMA_DOWN);
+    CHECK(ui.cursor == GTA_STICKS && !ui.prefs[GTA_STICKS]);
+    press(DIGAMMA_RIGHT);
+    CHECK(ui.prefs[GTA_STICKS]);
+    snapshot(directory,"gta-sticks");
+    press(DIGAMMA_LEFT);
+    CHECK(!ui.prefs[GTA_STICKS]);
+    press(CONFIRM);
+    digamma_shutdown();
+
     /* Changing the sorted index must not change the saved filename. */
     fixture_path(dst, L"skins", L"00 Earlier.png");
     CHECK(CopyFileW(src, dst, TRUE));
     CHECK(init() && lock != INVALID_HANDLE_VALUE && step(0) == 1);
     CHECK(pc_skin_count() == SKIN_COUNT+11 && ui.prefs[THEME] == SKIN_COUNT+10);
+    CHECK(ui.prefs[GTA_STICKS] && ui.prefs[MUTE] && ui.prefs[MENU_STYLE] == LIQUID_GLASS);
     CHECK(!wcscmp(pc_skin_get(ui.prefs[THEME])->name, L"Surprise"));
     /* A replacement under the same name can switch layouts without a restart. */
     fixture_path(src,L"incoming",L"Atomic Purple.png");
