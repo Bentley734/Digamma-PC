@@ -320,16 +320,16 @@ static void play_view(const struct ui *u, struct digamma_video v)
     int pad = u->pad;
     cap(31,508,pad ? "A / B" : "Z / X",u->prefs[SWAP] ? "B / A" : "A / B");
     cap(221,508,pad ? "D-pad" : "Arrows","Move");
-    cap(31,546,pad ? "Menu" : "Enter","Start");
+    cap(31,546,pad ? "R1 / RB" : "Enter","Start");
     cap(221,546,pad ? "View" : "Shift",section == DIGAMMA_SECTION_GENESIS ? "Mode" : "Select");
     cap(31,584,pad ? "RS" : "Backspace","Back");
-    cap(221,584,pad ? "RT" : "M",u->prefs[MUTE] ? "Unmute" : "Mute");
+    cap(221,584,pad ? "L2 / LT" : "M",u->prefs[MUTE] ? "Unmute" : "Mute");
     if (section == DIGAMMA_SECTION_GENESIS) {
         cap(31,622,pad ? "X" : "A","C");
-        cap(221,622,pad ? "LB/RB/Y" : "Q/W/S","X / Y / Z");
+        cap(221,622,pad ? "LB/RT/Y" : "Q/W/S","X / Y / Z");
     } else {
         if (section == DIGAMMA_SECTION_GBA || section == DIGAMMA_SECTION_SNES)
-            cap(31,622,pad ? "LB / RB" : "Q / W","L / R");
+            cap(31,622,pad ? "LB / RT" : "Q / W","L / R");
         if (section == DIGAMMA_SECTION_SNES) cap(221,622,pad ? "X / Y" : "A / S","X / Y");
     }
     box(31,682,370,47,9,panel);

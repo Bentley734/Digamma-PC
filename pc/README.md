@@ -35,23 +35,24 @@ bsnes manages its own `saves/<stem>.srm` file. Return to the library or close th
 
 | Action | Keyboard | XInput controller 1 |
 | --- | --- | --- |
-| Navigate or move | Arrows | D-pad or left stick |
+| Navigate or move | Arrows | D-pad only |
 | Open item | Enter | A |
 | Previous or next page | Left / Right | D-pad left / right |
 | Refresh library | R | Y |
 | Back from menu | Backspace | B |
 | Back from gameplay | Backspace | Click right stick |
 | A / B | Z / X | A / B |
-| Start / Select or Mode | Enter / Shift | Menu / View |
-| GBA or SNES L / R | Q / W | LB / RB |
+| Start | Enter | R1 (RB) or Menu |
+| Select or Mode | Shift | View |
+| GBA or SNES L / R | Q / W | L1 (LB) / R2 (RT) |
 | SNES X / Y | A / S | X / Y |
 | Genesis C | A | X |
-| Genesis X / Y / Z | Q / W / S | LB / RB / Y |
+| Genesis X / Y / Z | Q / W / S | LB / RT / Y |
 | Hold for controls and pause | F1 | Click and hold left stick |
-| Toggle sound | M | Right trigger |
+| Toggle sound | M | L2 (LT) |
 | Close | Esc | Back from the main menu |
 
-Keyboard and XInput are supported. Native SDL and DualSense input are unverified. Windows audio goes to the default playback device. Set the optional `DIGAMMA_KEY` environment variable to a function key before starting VODKA to override F11. Avoid VODKA's existing shortcuts.
+Both the phone and the desktop player ignore analog stick movement. Stick clicks still open controls and go back. PlayStation button names assume a controller mapped to XInput. Native SDL and DualSense input are unverified. Windows audio goes to the default playback device. Set the optional `DIGAMMA_KEY` environment variable to a function key before starting VODKA to override F11. Avoid VODKA's existing shortcuts.
 
 ## Install or update from source
 

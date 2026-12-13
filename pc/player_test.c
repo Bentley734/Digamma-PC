@@ -13,6 +13,47 @@
 static const uint8_t *image;
 static double now;
 
+static void check_gamepad(void)
+{
+    static const struct { WORD buttons; unsigned expected; } cases[] = {
+        {0, 0},
+        {XINPUT_GAMEPAD_DPAD_UP, DIGAMMA_UP},
+        {XINPUT_GAMEPAD_DPAD_DOWN, DIGAMMA_DOWN},
+        {XINPUT_GAMEPAD_DPAD_LEFT, DIGAMMA_LEFT},
+        {XINPUT_GAMEPAD_DPAD_RIGHT, DIGAMMA_RIGHT},
+        {XINPUT_GAMEPAD_DPAD_UP | XINPUT_GAMEPAD_DPAD_LEFT, DIGAMMA_UP | DIGAMMA_LEFT},
+        {XINPUT_GAMEPAD_DPAD_UP | XINPUT_GAMEPAD_DPAD_RIGHT, DIGAMMA_UP | DIGAMMA_RIGHT},
+        {XINPUT_GAMEPAD_DPAD_DOWN | XINPUT_GAMEPAD_DPAD_LEFT, DIGAMMA_DOWN | DIGAMMA_LEFT},
+        {XINPUT_GAMEPAD_DPAD_DOWN | XINPUT_GAMEPAD_DPAD_RIGHT, DIGAMMA_DOWN | DIGAMMA_RIGHT},
+        {XINPUT_GAMEPAD_RIGHT_SHOULDER, DIGAMMA_START},
+        {XINPUT_GAMEPAD_START, DIGAMMA_START},
+        {XINPUT_GAMEPAD_LEFT_SHOULDER, FB_DIGAMMA_L2},
+        {XINPUT_GAMEPAD_LEFT_THUMB, HELP},
+        {XINPUT_GAMEPAD_RIGHT_THUMB, BACK},
+    };
+    for (enum screen page = HOME; page <= PLAY; ++page) {
+        for (size_t i = 0; i < sizeof cases / sizeof *cases; ++i) {
+            XINPUT_GAMEPAD p = {.wButtons = cases[i].buttons};
+            CHECK(gamepad_input(&p, page) == cases[i].expected);
+            p.sThumbLX = p.sThumbRY = INT16_MIN;
+            p.sThumbLY = p.sThumbRX = INT16_MAX;
+            CHECK(gamepad_input(&p, page) == cases[i].expected);
+            p.sThumbLX = p.sThumbRY = INT16_MAX;
+            p.sThumbLY = p.sThumbRX = INT16_MIN;
+            CHECK(gamepad_input(&p, page) == cases[i].expected);
+        }
+        XINPUT_GAMEPAD p = {.bLeftTrigger = 149, .bRightTrigger = 149};
+        CHECK(gamepad_input(&p, page) == 0);
+        p.bRightTrigger = 150;
+        CHECK(gamepad_input(&p, page) == FB_DIGAMMA_R2);
+        p.bRightTrigger = 149;
+        p.bLeftTrigger = 150;
+        CHECK(gamepad_input(&p, page) == TOGGLE_AUDIO);
+        p.bLeftTrigger = p.bRightTrigger = 255;
+        CHECK(gamepad_input(&p, page) == (TOGGLE_AUDIO | FB_DIGAMMA_R2));
+    }
+}
+
 /* Drive the real state machine with a synthetic clock and no live devices. */
 static int step(unsigned held)
 {
@@ -27,6 +68,37 @@ static void press(unsigned keys)
 {
     CHECK(step(0) >= 0);
     CHECK(step(keys) == 1);
+}
+
+/* Read the GBA guest's backdrop after the full controller-to-core path.
+ * Return an RGB bit mask from the middle of the phone's BGRX display. */
+static unsigned gba_color(XINPUT_GAMEPAD p)
+{
+    for (int i = 0; i < 4; ++i) CHECK(step(gamepad_input(&p, ui.page)) == 1);
+    const uint8_t *pixel = image + 4 * (389 * PC_WIDTH + PC_WIDTH / 2);
+    return (pixel[2] > 127) * 4 + (pixel[1] > 127) * 2 + (pixel[0] > 127);
+}
+
+static void check_gba_controls(int builtin)
+{
+    CHECK(init() && lock != INVALID_HANDLE_VALUE);
+    ui.prefs[MUTE] = 1;
+    ui.prefs[BACKEND] = builtin;
+    CHECK(step(0) == 1);
+    open_shelf(DIGAMMA_SECTION_GBA);
+    press(CONFIRM);
+    CHECK(ui.page == PLAY && !armed);
+    XINPUT_GAMEPAD p = {.sThumbLX = INT16_MAX, .sThumbRY = INT16_MIN};
+    CHECK(gba_color(p) == 4 && armed);  /* Red, idle even with sticks held. */
+    p.wButtons = XINPUT_GAMEPAD_DPAD_RIGHT;
+    CHECK(gba_color(p) == 3);           /* Cyan, right. */
+    p.wButtons = XINPUT_GAMEPAD_RIGHT_SHOULDER;
+    CHECK(gba_color(p) == 6);           /* Yellow, Start without R. */
+    p.wButtons = 0;
+    p.bRightTrigger = 255;
+    CHECK(gba_color(p) == 2);           /* Green, R without an audio toggle. */
+    printf("D-pad, R1 Start and R2 shoulder passed in %s mGBA.\n", ui.retro ? "libretro" : "built-in");
+    digamma_shutdown();
 }
 
 static void snapshot(const char *directory, const char *name)
@@ -148,6 +220,7 @@ static uint32_t sample(int y0)
 
 int main(int argc, char **argv)
 {
+    check_gamepad();
     CHECK(argc == 2 && init() && lock != INVALID_HANDLE_VALUE);
     CHECK(library.count == SYSTEMS && !ui.loaded[0]);
     for (int i = 0; i < SYSTEMS; ++i) CHECK(ui.counts[i] == 1);
@@ -237,6 +310,8 @@ int main(int argc, char **argv)
     mock_views(argv[1]);
     theme_preview(argv[1]);
     digamma_shutdown();
+    check_gba_controls(1);
+    check_gba_controls(0);
     puts("Player menus, release gates, themes, gameplay, suspend, saves and resume passed.");
     return 0;
 }

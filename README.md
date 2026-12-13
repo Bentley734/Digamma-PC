@@ -2,7 +2,7 @@
 
 Play Game Boy, Game Boy Color, Game Boy Advance, NES, Super Nintendo and Genesis cartridges on the GTA VI phone or in a standalone Windows player. Both share your library, saves and settings. No FruitBasket or RetroArch installation is required.
 
-**[Download v0.1.0 for Windows x64](https://github.com/Bentley734/Digamma-PC/releases/download/v0.1.0/Digamma-PC-v0.1.0-win64.zip)** · [Controls](pc/README.md#controls) · [Build from source](pc/README.md#install-or-update-from-source) · [PS5 guide](PS5.md)
+**[Download v0.1.1 for Windows x64](https://github.com/Bentley734/Digamma-PC/releases/download/v0.1.1/Digamma-PC-v0.1.1-win64.zip)** · [Controls](pc/README.md#controls) · [Build from source](pc/README.md#install-or-update-from-source) · [PS5 guide](PS5.md)
 
 <p align="center">
   <img src="docs/library.png" width="31%" alt="Digamma cartridge library">
@@ -20,6 +20,8 @@ The phone mod targets **VODKA 0.7.0** and **GTA VI 1.0.2.1**.
 2. Add your own uncompressed ROMs to the matching folders under `mods\Digamma\roms\`. The ZIP includes emulators for all six systems. Games and firmware are separate.
 3. Start VODKA with native mods enabled. Open the in-game phone and select **Digamma** or press **F11** while the phone is open.
 4. Pick a system and a cartridge, then release the buttons to play. Hold **F1** for controls, press **Backspace** to return to the library, or press **R** in the library to refresh it.
+
+On a controller, use the **D-pad** for movement and **R1 / RB** for Start. Hold the left stick button to see the controls. Analog stick movement is ignored in menus and games.
 
 ## Play on the desktop
 

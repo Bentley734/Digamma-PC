@@ -292,6 +292,29 @@ static void play(double now, unsigned keys, unsigned pressed)
 
 static int down(int vk) { return GetAsyncKeyState(vk) < 0; }
 
+static unsigned gamepad_input(const XINPUT_GAMEPAD *p, enum screen page)
+{
+    const WORD b = p->wButtons;
+    unsigned pad = 0;
+    /* Stick motion must not navigate, steer, or block the release gate. */
+    if (b & XINPUT_GAMEPAD_DPAD_UP)    pad |= DIGAMMA_UP;
+    if (b & XINPUT_GAMEPAD_DPAD_DOWN)  pad |= DIGAMMA_DOWN;
+    if (b & XINPUT_GAMEPAD_DPAD_LEFT)  pad |= DIGAMMA_LEFT;
+    if (b & XINPUT_GAMEPAD_DPAD_RIGHT) pad |= DIGAMMA_RIGHT;
+    if (b & XINPUT_GAMEPAD_A) pad |= DIGAMMA_A | CONFIRM;
+    if (b & XINPUT_GAMEPAD_B) pad |= page == PLAY ? DIGAMMA_B : BACK;
+    if (b & XINPUT_GAMEPAD_X) pad |= FB_DIGAMMA_TRIANGLE;
+    if (b & XINPUT_GAMEPAD_Y) pad |= page == PLAY ? FB_DIGAMMA_L3 : REFRESH;
+    if (b & XINPUT_GAMEPAD_LEFT_SHOULDER) pad |= FB_DIGAMMA_L2;
+    if (b & (XINPUT_GAMEPAD_RIGHT_SHOULDER | XINPUT_GAMEPAD_START)) pad |= DIGAMMA_START;
+    if (b & XINPUT_GAMEPAD_BACK) pad |= DIGAMMA_SELECT;
+    if (b & XINPUT_GAMEPAD_RIGHT_THUMB) pad |= BACK;
+    if (b & XINPUT_GAMEPAD_LEFT_THUMB) pad |= HELP;
+    if (p->bRightTrigger >= 150) pad |= FB_DIGAMMA_R2;
+    if (p->bLeftTrigger >= 150) pad |= TOGGLE_AUDIO;
+    return pad;
+}
+
 static unsigned controls(void)
 {
     static const struct { int vk; unsigned action; } bindings[] = {
@@ -307,25 +330,7 @@ static unsigned controls(void)
         if (down(bindings[i].vk)) keys |= bindings[i].action;
 
     XINPUT_STATE state;
-    if (!XInputGetState(0, &state)) {
-        XINPUT_GAMEPAD p = state.Gamepad;
-        WORD b = p.wButtons;
-        if ((b & XINPUT_GAMEPAD_DPAD_UP)    || p.sThumbLY > 16000) pad |= DIGAMMA_UP;
-        if ((b & XINPUT_GAMEPAD_DPAD_DOWN)  || p.sThumbLY < -16000) pad |= DIGAMMA_DOWN;
-        if ((b & XINPUT_GAMEPAD_DPAD_LEFT)  || p.sThumbLX < -16000) pad |= DIGAMMA_LEFT;
-        if ((b & XINPUT_GAMEPAD_DPAD_RIGHT) || p.sThumbLX > 16000) pad |= DIGAMMA_RIGHT;
-        if (b & XINPUT_GAMEPAD_A) pad |= DIGAMMA_A | CONFIRM;
-        if (b & XINPUT_GAMEPAD_B) pad |= ui.page == PLAY ? DIGAMMA_B : BACK;
-        if (b & XINPUT_GAMEPAD_X) pad |= FB_DIGAMMA_TRIANGLE;
-        if (b & XINPUT_GAMEPAD_Y) pad |= ui.page == PLAY ? FB_DIGAMMA_L3 : REFRESH;
-        if (b & XINPUT_GAMEPAD_LEFT_SHOULDER) pad |= FB_DIGAMMA_L2;
-        if (b & XINPUT_GAMEPAD_RIGHT_SHOULDER) pad |= FB_DIGAMMA_R2;
-        if (b & XINPUT_GAMEPAD_START) pad |= DIGAMMA_START;
-        if (b & XINPUT_GAMEPAD_BACK) pad |= DIGAMMA_SELECT;
-        if (b & XINPUT_GAMEPAD_RIGHT_THUMB) pad |= BACK;
-        if (b & XINPUT_GAMEPAD_LEFT_THUMB) pad |= HELP;
-        if (p.bRightTrigger >= 150) pad |= TOGGLE_AUDIO;
-    }
+    if (!XInputGetState(0, &state)) pad = gamepad_input(&state.Gamepad, ui.page);
     if ((pad || keys) && ui.pad != !!pad) {
         ui.pad = !!pad;
         dirty = 1;
