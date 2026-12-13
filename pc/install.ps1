@@ -35,7 +35,17 @@ $optional = @('Digamma\README.md', 'Digamma\LICENSE', 'Digamma\NOTICE.txt')
 foreach ($core in 'sameboy', 'mgba', 'mesen', 'bsnes', 'genesis_plus_gx') {
     $optional += "Digamma\cores\$($core)_libretro.dll"
 }
-$directories = @('Digamma', 'Digamma\cores', 'Digamma\saves', 'Digamma\system', 'Digamma\roms')
+# The source artwork supplies the names. The build folder may contain custom skins.
+$bundled = Join-Path $PSScriptRoot 'skins'
+$skins = @()
+if (Test-Path -LiteralPath $bundled -PathType Container) {
+    foreach ($png in Get-ChildItem -LiteralPath $bundled -File) {
+        if ($png.Extension -eq '.png' -and !($png.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+            $skins += "Digamma\skins\$($png.Name)"
+        }
+    }
+}
+$directories = @('Digamma', 'Digamma\cores', 'Digamma\saves', 'Digamma\system', 'Digamma\roms', 'Digamma\skins')
 foreach ($system in 'GB', 'GBC', 'GBA', 'NES', 'SNES', 'Genesis') {
     $directories += "Digamma\roms\$system"
 }
@@ -50,7 +60,7 @@ foreach ($dir in (@('.') + $directories)) {
         }
     }
 }
-$changes = foreach ($file in ($required + $optional)) {
+$changes = foreach ($file in ($required + $optional + $skins)) {
     $from = Join-Path $Source $file
     $to = Join-Path $Destination $file
     if (!(Test-Path -LiteralPath $from -PathType Leaf)) {
@@ -64,6 +74,10 @@ $changes = foreach ($file in ($required + $optional)) {
             throw "Expected a regular file at $to."
         }
         if ((Get-FileHash -LiteralPath $from).Hash -eq (Get-FileHash -LiteralPath $to).Hash) { continue }
+        if ($file -in $skins) {
+            Write-Warning "Keeping the customized skin at $to."
+            continue
+        }
         if (!$Update) { throw "Different file at $to. Use -Update to back it up and replace it." }
     }
     [pscustomobject]@{ File = $file; From = $from; To = $to; Replace = $exists }

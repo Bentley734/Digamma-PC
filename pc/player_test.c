@@ -3,6 +3,7 @@
 #include "player.c"
 #include "sunset.h"
 #include <stdlib.h>
+#include <wchar.h>
 
 #define CHECK(test) do { if (!(test)) { \
     fprintf(stderr, "player_test.c:%d: %s failed (page %d, row %d, %s)\n", \
@@ -106,7 +107,7 @@ static void check_menu_preferences(void)
     /* Start at legacy Plain, restart after every edit, then cycle backwards. */
     static const uint8_t cycle[] = {
         SKIN_PLAIN, SKIN_PIKACHU, SKIN_BULBASAUR, SKIN_CHARMANDER, SKIN_SQUIRTLE,
-        SKIN_RAYQUAZA_SP, SKIN_BLACK, SKIN_PURPLE
+        SKIN_RAYQUAZA_SP, SKIN_BLACK, SKIN_PINK
     };
     _Static_assert(SKIN_PLAIN == 2, "Keep legacy Plain profiles valid");
     _Static_assert(SKIN_COUNT == sizeof cycle, "Test every game skin");
@@ -259,7 +260,7 @@ static void theme_preview(const char *directory)
 {
     static uint8_t frame[144][160][4], gba[160][240][4];
     static const char *const names[SKIN_COUNT] = {
-        [SKIN_PURPLE] = "theme-preview", [SKIN_PIKACHU] = "pikachu",
+        [SKIN_PINK] = "theme-preview", [SKIN_PIKACHU] = "pikachu",
         [SKIN_BULBASAUR] = "bulbasaur", [SKIN_CHARMANDER] = "charmander",
         [SKIN_SQUIRTLE] = "squirtle", [SKIN_RAYQUAZA_SP] = "rayquaza-sp"
     };
@@ -292,6 +293,119 @@ static void theme_preview(const char *directory)
         snprintf(name, sizeof name, "picker-%s", names[skin]);
         snapshot(directory, name);
     }
+}
+
+static void fixture_path(wchar_t *out, const wchar_t *folder, const wchar_t *file)
+{
+    wchar_t base[DIGAMMA_PATH_CAP];
+    CHECK(MultiByteToWideChar(CP_ACP, 0, root, -1, base, DIGAMMA_PATH_CAP));
+    int n = swprintf(out, DIGAMMA_PATH_CAP, L"%ls\\%ls\\%ls", base, folder, file);
+    CHECK(n > 0 && n < DIGAMMA_PATH_CAP);
+}
+
+static void check_custom_skins(const char *directory)
+{
+    CHECK(init() && lock != INVALID_HANDLE_VALUE && step(0) == 1);
+    CHECK(pc_skin_count() == SKIN_COUNT);
+    wchar_t src[DIGAMMA_PATH_CAP], dst[DIGAMMA_PATH_CAP], sp[DIGAMMA_PATH_CAP];
+    fixture_path(src, L".", L"preferences.bin");
+    fixture_path(dst, L"skins", L"invalid.png");
+    CHECK(CopyFileW(src, dst, TRUE)); /* Not an image. */
+    fixture_path(src, L"incoming", L"*.png");
+    WIN32_FIND_DATAW file;
+    HANDLE search = FindFirstFileW(src, &file);
+    CHECK(search != INVALID_HANDLE_VALUE);
+    do {
+        if (!_wcsicmp(file.cFileName, L"Surprise.PNG")) continue;
+        fixture_path(src, L"incoming", file.cFileName);
+        fixture_path(dst, L"skins", file.cFileName);
+        CHECK(CopyFileW(src, dst, TRUE));
+    } while (FindNextFileW(search, &file));
+    CHECK(GetLastError() == ERROR_NO_MORE_FILES && FindClose(search));
+
+    press(DIGAMMA_UP);
+    press(CONFIRM);
+    press(DIGAMMA_DOWN);
+    CHECK(ui.page == SETTINGS && ui.cursor == THEME && pc_skin_count() == SKIN_COUNT+9);
+    CHECK(!wcscmp(pc_skin_get(1)->name,L"Atomic Pink"));
+    CHECK(!wcscmp(pc_skin_get(SKIN_COUNT)->name,L"Atomic Purple"));
+    CHECK(!wcscmp(pc_skin_get(SKIN_COUNT+8)->name,L"Pok\u00e9mon Yellow"));
+    struct ui picker = {.page = SETTINGS, .cursor = THEME, .prefs = {[THEME] = SKIN_COUNT}};
+    image = view_draw(&picker,(struct digamma_video){0});
+    snapshot(directory,"picker-purple");
+    picker.prefs[THEME] = SKIN_PINK;
+    image = view_draw(&picker,(struct digamma_video){0});
+    snapshot(directory,"picker-pink");
+    picker.prefs[THEME] = SKIN_COUNT+8;
+    picker.prefs[MENU_STYLE] = ANDROID;
+    image = view_draw(&picker,(struct digamma_video){0});
+    snapshot(directory,"picker-yellow");
+    fixture_path(src, L"incoming", L"Surprise.PNG");
+    fixture_path(sp, L"skins", L"Surprise.PNG");
+    CHECK(CopyFileW(src, sp, TRUE));
+    now += 1.2;
+    CHECK(step(0) >= 0 && pc_skin_count() == SKIN_COUNT+10);
+    for (int i = ui.prefs[THEME]; i < SKIN_COUNT; ++i) press(DIGAMMA_RIGHT);
+    for (int i = 0; i < 10; ++i) {
+        if (i) press(DIGAMMA_RIGHT);
+        CHECK(ui.prefs[THEME] == SKIN_COUNT+i);
+        const struct skin *skin = pc_skin_get(SKIN_COUNT+i);
+        CHECK(skin && skin->name && skin->art && skin->layout);
+        if (i) CHECK(CompareStringOrdinal(pc_skin_get(SKIN_COUNT+i-1)->name, -1,
+                                         skin->name, -1, TRUE) == CSTR_LESS_THAN);
+        if (i == 4) snapshot(directory, "picker-custom");
+        const struct layout *a = skin->layout;
+        if (i == 9) {
+            CHECK(!wcscmp(skin->name, L"Surprise") && a->art_height == PC_HEIGHT);
+            CHECK(a->x == 102 && a->y == 108 && a->w == 660 && a->h == 440);
+        } else {
+            CHECK(a->art_height == 758 && !a->x && !a->y && a->w == 864 && a->h == 778);
+        }
+        static uint8_t frame[240*160*4];
+        int w = i == 9 ? 240 : 160, h = i == 9 ? 160 : 144;
+        draw_scene(frame, w, h);
+        struct ui mock = {.page = PLAY, .prefs = {[THEME] = SKIN_COUNT+i}};
+        image = view_draw(&mock, (struct digamma_video){frame, w, h, 4*w});
+        CHECK(image[4*(a->y*PC_WIDTH+a->x)] == frame[2]);
+        CHECK(image[4*((a->y+a->h-1)*PC_WIDTH+a->x+a->w-1)] == frame[4*w*h-2]);
+        for (int y = PC_HEIGHT-a->art_height; y < PC_HEIGHT; ++y) {
+            const uint8_t *art = skin->art + 4*PC_WIDTH*(y-PC_HEIGHT+a->art_height);
+            const uint8_t *row = image + 4*PC_WIDTH*y;
+            if (y < a->y || y >= a->y+a->h) CHECK(!memcmp(row,art,4*PC_WIDTH));
+            else {
+                int right = 4*(a->x+a->w);
+                CHECK(!memcmp(row,art,4*a->x));
+                CHECK(!memcmp(row+right,art+right,4*PC_WIDTH-right));
+            }
+        }
+        char name[24];
+        snprintf(name, sizeof name, "custom-%d", i);
+        snapshot(directory, i == 9 ? "custom-sp" : name);
+    }
+    press(DIGAMMA_RIGHT);
+    CHECK(ui.prefs[THEME] == SKIN_BLACK);
+    press(DIGAMMA_LEFT);
+    CHECK(ui.prefs[THEME] == SKIN_COUNT+9);
+    digamma_shutdown();
+
+    /* Changing the sorted index must not change the saved filename. */
+    fixture_path(dst, L"skins", L"00 Earlier.png");
+    CHECK(CopyFileW(src, dst, TRUE));
+    CHECK(init() && lock != INVALID_HANDLE_VALUE && step(0) == 1);
+    CHECK(pc_skin_count() == SKIN_COUNT+11 && ui.prefs[THEME] == SKIN_COUNT+10);
+    CHECK(!wcscmp(pc_skin_get(ui.prefs[THEME])->name, L"Surprise"));
+    /* A replacement under the same name can switch layouts without a restart. */
+    fixture_path(src,L"incoming",L"Atomic Purple.png");
+    CHECK(CopyFileW(src,sp,FALSE));
+    press(REFRESH);
+    CHECK(pc_skin_get(ui.prefs[THEME])->layout->h == 778);
+    CHECK(DeleteFileW(sp));
+    press(REFRESH);
+    CHECK(pc_skin_count() == SKIN_COUNT+10 && ui.prefs[THEME] == SKIN_BLACK);
+    digamma_shutdown();
+    CHECK(init() && lock != INVALID_HANDLE_VALUE && ui.prefs[THEME] == SKIN_BLACK);
+    digamma_shutdown();
+    puts("Drop-in skins, SP layout, live discovery, replacement and filename persistence passed.");
 }
 
 /* Exercise dense and empty layouts without adding files to the ROM library. */
@@ -409,6 +523,15 @@ int main(int argc, char **argv)
     press(REFRESH);
     CHECK(ui.page == LIBRARY && ui.section == DIGAMMA_SECTION_GB && !ui.cursor);
     snapshot(argv[1], "library");
+    /* One B press returns to the system selector. Holding it can't exit the app. */
+    XINPUT_GAMEPAD pad = {.wButtons = XINPUT_GAMEPAD_B};
+    press(gamepad_input(&pad,ui.page));
+    CHECK(ui.page == HOME && ui.cursor == DIGAMMA_SECTION_GB);
+    for (int i = 0; i < 30; ++i)
+        CHECK(step(gamepad_input(&pad,ui.page)) == 0 && ui.page == HOME);
+    CHECK(step(0) == 0 && step(gamepad_input(&pad,ui.page)) == -1);
+    press(CONFIRM);
+    CHECK(ui.page == LIBRARY && ui.section == DIGAMMA_SECTION_GB);
     press(CONFIRM | DIGAMMA_A);
     CHECK(ui.page == PLAY && !armed && !ui.retro && ui.loaded[0]);
     CHECK(step(DIGAMMA_A) == 0 && !armed);
@@ -447,7 +570,7 @@ int main(int argc, char **argv)
     press(CONFIRM);
     CHECK(ui.page == PLAY && !armed && step(0) == 1);
     CHECK(sample(900) != black);
-    snapshot(argv[1], "atomic-purple");
+    snapshot(argv[1], "atomic-pink");
     press(BACK);
     CHECK(ui.page == HOME && ui.cursor == SYSTEMS + 1);
 
@@ -473,6 +596,7 @@ int main(int argc, char **argv)
     check_gba_controls(1);
     check_gba_controls(0);
     check_menu_preferences();
+    check_custom_skins(argv[1]);
     puts("Player menus, release gates, themes, gameplay, suspend, saves and resume passed.");
     return 0;
 }

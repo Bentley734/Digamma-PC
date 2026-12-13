@@ -12,15 +12,18 @@ from build_pc import ROOT, OUTPUT, run
 DATA = OUTPUT / "Digamma"
 PHONE = (864, 1536)
 # Match enum game_skin in ui.h. Plain has no image and keeps its original ID.
-SKINS = ("pocket-black", "atomic-purple", None, "pikachu", "bulbasaur", "charmander",
+SKINS = ("pocket-black", "atomic-pink", None, "pikachu", "bulbasaur", "charmander",
          "squirtle", "rayquaza-sp")
+BUNDLED = ROOT / "pc/skins"
 DISPLAY_HEIGHT = 778
 SP_LCD = (102, 108, 762, 548)  # Half-open pixel bounds on the native phone display.
 
 
 def skin_art(name):
     """Resample the source once. Embed only the rows that contain artwork."""
-    with Image.open(ROOT / "assets" / (name + ".png")) as source:
+    # Preserve the original PS5 source filename for the pink shell.
+    filename = "atomic-purple" if name == "atomic-pink" else name
+    with Image.open(ROOT / "assets" / (filename + ".png")) as source:
         image = source.convert("RGB")
     if name == "rayquaza-sp":
         # The complete clamshell extends above the usual bottom-aligned crop.
@@ -75,27 +78,32 @@ def resources(builder):
 
 def player(builder, test=False):
     DATA.mkdir(exist_ok=True)
-    for folder in ("cores", "system", "saves", "roms/GB", "roms/GBC", "roms/GBA",
+    for folder in ("cores", "system", "saves", "skins", "roms/GB", "roms/GBC", "roms/GBA",
                    "roms/NES", "roms/SNES", "roms/Genesis"):
         (DATA / folder).mkdir(parents=True, exist_ok=True)
     art, icon = resources(builder)
     flags = ("-Wall", "-Wextra", "-Werror")
-    parts = [builder.compile(f"pc/{source}.c", flags) for source in ("view", "retro", "sound")]
+    parts = [builder.compile(f"pc/{source}.c", flags)
+             for source in ("view", "retro", "sound", "skins", "skin_png")]
     parts.extend([art, builder.cores()])
-    libs = ["-lgdi32", "-lwinmm", "-lxinput1_4"]
+    libs = ["-lgdi32", "-lwinmm", "-lxinput1_4", "-lole32", "-lwindowscodecs"]
     if test:
         out = OUTPUT / "tests"
         with TemporaryDirectory(dir=out) as scratch:
             tmp = Path(scratch)
             shutil.copytree(out / "roms", tmp / "roms")
             shutil.copytree(DATA / "cores", tmp / "cores")
+            shutil.copytree(BUNDLED, tmp / "incoming")
+            shutil.copyfile(ROOT / "assets/rayquaza-sp.png", tmp / "incoming/Surprise.PNG")
             exe = builder.link(tmp / "player_test.exe", [builder.compile("pc/player_test.c"), *parts], libs)
             subprocess.run([exe, out], cwd=ROOT, check=True, timeout=60)
         menus = [f"{style}-{screen}" for style in ("iphone", "android", "glass", "vaporwave")
                  for screen in ("home", "settings", "shelf", "resume", "pause")]
         panels = [name for name in SKINS if name]
         pickers = [f"picker-{name}" for name in SKINS[3:]]
-        for name in (*menus, *panels, *pickers, "sp-gb", "home", "library", "settings", "help",
+        drops = [f"custom-{i}" for i in range(9)] + [
+            "custom-sp", "picker-custom", "picker-pink", "picker-purple", "picker-yellow"]
+        for name in (*menus, *panels, *pickers, *drops, "sp-gb", "home", "library", "settings", "help",
                      "resume", "shelf", "empty", "cores", "purple", "pad-help", "notice", "theme-preview"):
             frame = (out / (name + ".bgra")).read_bytes()
             if name in ("rayquaza-sp", "sp-gb"):
@@ -122,6 +130,10 @@ def player(builder, test=False):
     builder.link(DATA / "Digamma.exe", [builder.compile("pc/desktop.c", flags), icon, imports],
                  ["-mwindows", "-lgdi32", "-lwinmm"])
     shutil.copyfile(ROOT / "LICENSE", DATA / "LICENSE")
+    for png in BUNDLED.glob("*.png"):
+        dest = DATA / "skins" / png.name
+        if not dest.exists():
+            shutil.copyfile(png, dest)
     for name in ("README.md", "NOTICE.txt"):
         if (ROOT / "pc" / name).exists():
             shutil.copyfile(ROOT / "pc" / name, DATA / name)

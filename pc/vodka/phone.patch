@@ -219,7 +219,14 @@
 +use super::detour;
  
  /// Verified build SHA-256 of `game_scarlett_master.exe` (Series 1.0.2.1).
-@@ -155,11 +155,11 @@
+@@ -154,12 +154,18 @@
+ const HASH_TEMP_EXIT_CASE: u32 = joaat_case(b"TEMP_EXIT_SCREEN");
++// B also posts TEMP_EXIT_SCREEN. The player owns Back at every menu level.
++pub(super) fn handle_app_event(hash: u32) {
++    if is_hash(hash, HASH_EXIT_LOWER, HASH_EXIT_CASE) {
++        phone_screen::set_youtube_open(false);
++    }
++}
  
  // Custom app IDs, GXT2 label hashes, and custom tiled texture IDs for our phone web apps.
 -const APP_YOUTUBE_ID: u32 = joaat_lower(b"APP_YOUTUBE");
@@ -235,14 +242,26 @@
 +const YT_TILE_NODE_NAME: u32 = joaat_lower(b"app_tile_digamma");
  // Reuse a clean built-in media/social icon sprite from the phone's tiled texture DB.
  const ICON_SOCIAL_LOWER: u32 = joaat_lower(b"APP_ICON_SOCIAL");
-@@ -705,5 +705,5 @@
+@@ -705,5 +711,5 @@
          return;
      }
 -    static LABEL: &[u8] = b"YouTube\0";
 +    static LABEL: &[u8] = b"Digamma\0";
      // Flags verified from FUN_1427d5740 / FUN_1427d5560: type=0xb, flags=0xff01_0000_0002.
      let flags: u64 = 0x0000_ff01_0000_0002;
-@@ -945,12 +945,6 @@
+@@ -934,23 +940,11 @@
+             phone_screen::set_phone_open(true);
+ 
+-            // While YouTube is open on the 3D phone screen, swallow CELLPHONE UI
+-            // events so the hidden home screen doesn't navigate behind YouTube.
+             if phone_screen::is_youtube_open() {
+-                if is_hash(ev.hash_param, HASH_EXIT_LOWER, HASH_EXIT_CASE)
+-                    || is_hash(ev.hash_param, HASH_TEMP_EXIT_LOWER, HASH_TEMP_EXIT_CASE)
+-                {
+-                    phone_screen::set_youtube_open(false);
+-                }
++                handle_app_event(ev.hash_param);
+                 return 1;
              }
  
 -        // Track focus on our injected YouTube and DuckDuckGo app tiles.

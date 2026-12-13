@@ -1,5 +1,6 @@
 /* Native-resolution Windows phone UI. SPDX-License-Identifier: GPL-3.0-or-later */
 #include "ui.h"
+#include "skins.h"
 #include "retro.h"
 #include <windows.h>
 #include <stdio.h>
@@ -7,31 +8,9 @@
 #include <stdlib.h>
 #include "sunset.h"
 
-extern IMAGE_DOS_HEADER __ImageBase;
 static HDC dc;
 static HBITMAP bitmap, old_bitmap;
 static uint8_t *pixels;
-/* Artwork is bottom aligned. A framed skin supplies the entire background,
- * including the black margins around its inset display. */
-enum { DISPLAY_HEIGHT = 778, PANEL_HEIGHT = PC_HEIGHT - DISPLAY_HEIGHT };
-struct layout { int art_height, x, y, w, h; };
-static const struct layout panel = {PANEL_HEIGHT, 0, 0, PC_WIDTH, DISPLAY_HEIGHT};
-static const struct layout plain = {0, 0, 0, PC_WIDTH, PC_HEIGHT};
-static const struct layout gba_sp = {PC_HEIGHT, 102, 108, 660, 440};
-static struct skin {
-    const char *name;
-    const struct layout *layout;
-    const uint8_t *art;
-} skins[SKIN_COUNT] = {
-    [SKIN_BLACK]        = {"Pocket Black", &panel, NULL},
-    [SKIN_PURPLE]       = {"Atomic Purple", &panel, NULL},
-    [SKIN_PLAIN]        = {"Plain", &plain, NULL},
-    [SKIN_PIKACHU]      = {"Pikachu", &panel, NULL},
-    [SKIN_BULBASAUR]    = {"Bulbasaur", &panel, NULL},
-    [SKIN_CHARMANDER]   = {"Charmander", &panel, NULL},
-    [SKIN_SQUIRTLE]     = {"Squirtle", &panel, NULL},
-    [SKIN_RAYQUAZA_SP]  = {"Rayquaza SP", &gba_sp, NULL}
-};
 #include "surfaces.h"
 
 enum { TITLE, COMPACT, BODY, SMALL, MONO, BRAND, NUMBER, FONTS };
@@ -66,6 +45,7 @@ static const char *builtins[] = {"binjgb", "binjgb", "mGBA", "FCEUmm", "LakeSnes
 
 void view_destroy(void)
 {
+    pc_skins_destroy();
     if (old_bitmap) SelectObject(dc, old_bitmap);
     if (bitmap) DeleteObject(bitmap);
     if (dc) DeleteDC(dc);
@@ -82,15 +62,7 @@ void view_destroy(void)
 
 int view_init(void)
 {
-    HMODULE module = (HMODULE)&__ImageBase;
-    for (int i = 0; i < SKIN_COUNT; ++i) {
-        int height = skins[i].layout->art_height;
-        if (!height) continue;
-        HRSRC resource = FindResourceA(module, MAKEINTRESOURCEA(10+i), RT_RCDATA);
-        if (!resource || SizeofResource(module, resource) != (DWORD)(PC_WIDTH * height * 4)) return 0;
-        skins[i].art = LockResource(LoadResource(module, resource));
-        if (!skins[i].art) return 0;
-    }
+    if (!pc_skins_init()) return 0;
     BITMAPINFO info = {.bmiHeader = {
         .biSize = sizeof(BITMAPINFOHEADER), .biWidth = PC_WIDTH, .biHeight = -PC_HEIGHT,
         .biPlanes = 1, .biBitCount = 32, .biCompression = BI_RGB
@@ -192,7 +164,8 @@ static void commands(const struct ui *u)
     else if (style != ANDROID) box(23,668,386,1,0,look->line);
     if (u->page == SETTINGS) {
         cap(25,682,pad ? "D-pad" : "Up / Down","Move");
-        cap(219,682,pad ? "A" : "Enter","Change");
+        if (u->cursor == THEME) cap(219,682,pad ? "Y" : "R","Refresh");
+        else cap(219,682,pad ? "A" : "Enter","Change");
         cap(25,718,pad ? "Left / Right" : "< / >","Cycle");
         cap(219,718,pad ? "B" : "Backspace","Back");
         return;
@@ -372,6 +345,16 @@ static void style_picker(void)
     }
 }
 
+/* Skin labels come directly from Windows filenames, including Unicode. */
+static void skin_label(int x, int y, int width, int height, int font, COLORREF color,
+                       const wchar_t *name, unsigned align)
+{
+    RECT rect = {2*x,2*y,2*(x+width),2*(y+height)};
+    SelectObject(dc,fonts[font]);
+    SetTextColor(dc,color);
+    DrawTextW(dc,name,-1,&rect,align|DT_NOPREFIX|DT_SINGLELINE|DT_VCENTER|DT_END_ELLIPSIS);
+}
+
 /* Show the full panels so bottom-corner artwork remains visible. The
  * neighboring panels follow the same wraparound order as the controls. */
 static void skin_picker(int selected)
@@ -380,23 +363,25 @@ static void skin_picker(int selected)
         .biWidth = PC_WIDTH, .biPlanes = 1, .biBitCount = 32}};
     SetStretchBltMode(dc,HALFTONE);
     SetBrushOrgEx(dc,0,0,NULL);
+    int count = pc_skin_count();
     for (int offset = -1; offset <= 1; ++offset) {
-        int i = (selected+offset+SKIN_COUNT)%SKIN_COUNT;
+        const struct skin *skin = pc_skin_get((selected+offset+count)%count);
         int center = 216+offset*134;
-        int w = offset ? 82 : 104, h = (w*PANEL_HEIGHT+PC_WIDTH/2)/PC_WIDTH;
-        int height = skins[i].layout->art_height;
-        if (height > PANEL_HEIGHT) w = (h*PC_WIDTH+height/2)/height;
+        int w = offset ? 82 : 104, h = offset ? 72 : 91;
+        int height = skin->layout->art_height;
+        if (height && h*PC_WIDTH < height*w) w = (h*PC_WIDTH+height/2)/height;
+        else if (height) h = max(1,(w*height+PC_WIDTH/2)/PC_WIDTH);
         int x = center-w/2, y = 584-h/2;
         round_box(x-5,y-5,w+10,h+10,10,offset ? look->line : look->accent);
         round_box(x-2,y-2,w+4,h+4,7,look->background);
-        if (skins[i].art) {
+        if (skin->art) {
             info.bmiHeader.biHeight = -height;
             StretchDIBits(dc,2*x,2*y,2*w,2*h,0,0,PC_WIDTH,height,
-                          skins[i].art,&info,DIB_RGB_COLORS,SRCCOPY);
+                          skin->art,&info,DIB_RGB_COLORS,SRCCOPY);
         } else {
             symbol_at(center,584,SCREEN,look->secondary);
         }
-        label(center-64,634,128,26,MONO,offset ? look->secondary : look->accent,skins[i].name,DT_CENTER);
+        skin_label(center-64,634,128,26,MONO,offset ? look->secondary : look->accent,skin->name,DT_CENTER);
     }
     chevron(148,584,-1,look->secondary);
     chevron(284,584,1,look->secondary);
@@ -424,16 +409,28 @@ static void settings_view(const struct ui *u)
         [BACKEND] = {"Use installed libretro cores, with built-in fallbacks. Switching closes the game and uses separate saves.",
                      "Use Digamma's original cores. Switching closes the game and uses separate saves."}
     };
-    heading("Settings","Saved automatically",GEAR);
+    char subtitle[64] = "Saved automatically";
+    if (u->cursor == THEME)
+        snprintf(subtitle,sizeof subtitle,"Skin %d of %d  /  Auto-save on",u->prefs[THEME]+1,pc_skin_count());
+    heading("Settings",subtitle,GEAR);
     for (int row = 0; row < OPTIONS; ++row) {
         int i = option_at_row(row), active = u->cursor == i, y = tile(u,row,OPTIONS,active);
         COLORREF ink = active ? look->on_focus : look->text;
         badge(51,y,-1,i == MUTE && u->prefs[MUTE] ? MUTED : icons[i],active,colors[i]);
-        const char *value = i == MENU_STYLE ? style_names[style] :
-                            i == THEME ? skins[u->prefs[i]].name : values[i][u->prefs[i]];
-        int w = measure(value,SMALL)+3;
+        int w;
+        if (i == THEME) {
+            const wchar_t *name = pc_skin_get(u->prefs[i])->name;
+            SIZE size = {0};
+            SelectObject(dc,fonts[SMALL]);
+            GetTextExtentPoint32W(dc,name,(int)wcslen(name),&size);
+            w = min(148,(size.cx+1)/2+3);
+            skin_label(369-w,y-20,w,40,SMALL,active ? ink : look->secondary,name,DT_RIGHT);
+        } else {
+            const char *value = i == MENU_STYLE ? style_names[style] : values[i][u->prefs[i]];
+            w = measure(value,SMALL)+3;
+            label(369-w,y-20,w,40,SMALL,active ? ink : look->secondary,value,DT_RIGHT);
+        }
         label(82,y-20,266-w,40,BODY,ink,names[i],DT_LEFT);
-        label(369-w,y-20,w,40,SMALL,active ? ink : look->secondary,value,DT_RIGHT);
         chevron(382,y,1,active ? ink : look->faint);
         if (active) chevron(356-w,y,-1,ink);
     }
@@ -495,7 +492,7 @@ static void menu_view(const struct ui *u)
 
 static void play_view(const struct ui *u, struct digamma_video v)
 {
-    const struct skin *skin = &skins[u->prefs[THEME]];
+    const struct skin *skin = pc_skin_get(u->prefs[THEME]);
     const struct layout *area = skin->layout;
     int unframed = PC_HEIGHT - area->art_height;
     uint32_t *screen = (uint32_t *)pixels;

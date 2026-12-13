@@ -112,6 +112,19 @@ mod tests {
     pub static D3D12SDKPath: &u8 = &b".\\D3D12\\\0"[0];
 
     #[test]
+    fn back_event_does_not_dismiss_digamma() {
+        use super::super::hooks::{handle_app_event, joaat_case, joaat_lower};
+        screen::open_app(PhoneApp::Digamma);
+        // The temporary exit event also arrives when B is held in the game list.
+        for hash in [0xde4d21cb, joaat_case(b"TEMP_EXIT_SCREEN"), joaat_lower(b"TEMP_EXIT_SCREEN")] {
+            handle_app_event(hash);
+            assert!(screen::is_youtube_open());
+        }
+        handle_app_event(joaat_lower(b"EXIT"));
+        assert!(!screen::is_youtube_open());
+    }
+
+    #[test]
     fn cached_game_matches_the_upstream_phone_renderer() {
         use windows_sys::Win32::System::LibraryLoader::LOAD_LIBRARY_AS_IMAGE_RESOURCE;
         use windows_sys::Win32::Foundation::FreeLibrary;

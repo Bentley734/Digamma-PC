@@ -2,7 +2,7 @@
 
 Play Game Boy, Game Boy Color, Game Boy Advance, NES, Super Nintendo and Genesis cartridges on the GTA VI phone or in a standalone Windows player. Both share your library, saves and settings. No FruitBasket or RetroArch installation is required.
 
-**[Download v0.3.0 for Windows x64](https://github.com/Bentley734/Digamma-PC/releases/download/v0.3.0/Digamma-PC-v0.3.0-win64.zip)** · [Controls](pc/README.md#controls) · [Build from source](pc/README.md#install-or-update-from-source) · [PS5 guide](PS5.md)
+**[Download v0.4.0 for Windows x64](https://github.com/Bentley734/Digamma-PC/releases/download/v0.4.0/Digamma-PC-v0.4.0-win64.zip)** · [Controls](pc/README.md#controls) · [Build from source](pc/README.md#install-or-update-from-source) · [PS5 guide](PS5.md)
 
 | iPhone | Android | Liquid Glass | Vaporwave |
 | :---: | :---: | :---: | :---: |
@@ -12,7 +12,11 @@ Open **Settings → Menu style** to switch between the four looks. Use the D-pad
 
 ## Gameplay skins
 
-Open **Settings → Game skin** and press left or right to preview the eight choices. The center panel shows your selection. It applies across systems and saves independently of the [menu style](docs/settings.png).
+Drop a PNG into **`mods\Digamma\skins`** and open **Settings → Game skin**. Digamma checks for new files while Settings is open. Use left or right to preview them, or press **R** or **Y** to refresh immediately. Your choice saves by filename across systems and menu styles.
+
+![Atomic Pink, Atomic Purple and Pokémon Yellow in the skin picker](docs/skin-settings.png)
+
+The Windows download has 17 choices. **Atomic Pink** is the original translucent skin, still in its old slot. **Atomic Purple** is a new PNG. The [nine removable skins](docs/drop-in-skins.png) also include GB Horror, GBC Berry, GBC Crystal, GBC Dandelion, GBC Grape, GBC Kiwi, Pocket White and Pokémon Yellow.
 
 ![Pikachu, Bulbasaur, Charmander and Squirtle gameplay skins](docs/game-skins.png)
 
@@ -20,7 +24,7 @@ Open **Settings → Game skin** and press left or right to preview the eight cho
 
 ![Rayquaza SP showing GBA, Game Boy and the skin picker, from left to right](docs/rayquaza-sp.png)
 
-The [skin picker](docs/skin-picker.png) also includes Pocket Black, [Atomic Purple](docs/gameplay.png) and Plain. Plain centers gameplay on the full screen. The previews use an original test scene. No games are included.
+The [skin picker](docs/skin-picker.png) also includes Pocket Black and Plain. Plain centers gameplay on the full screen. See the [PNG layout guide](pc/README.md#adding-png-skins) for supported designs. The previews use an original test scene. No games are included.
 
 ## Play in VODKA
 
@@ -31,7 +35,7 @@ The phone mod targets **VODKA 0.7.0** and **GTA VI 1.0.2.1**.
 3. Start VODKA with native mods enabled. Open the in-game phone and select **Digamma** or press **F11** while the phone is open.
 4. Pick a system and a cartridge, then release the buttons to play. Hold **F1** for controls, press **Backspace** to return to the library, or press **R** in the library to refresh it.
 
-On a controller, use the **D-pad** for movement and **R1 / RB** for Start. Hold the left stick button to see the controls. Analog stick movement is ignored in menus and games.
+On a controller, use the **D-pad** for movement and **R1 / RB** for Start. Press **B** in a game list to return to the system list. Release it and press again to close Digamma. Hold the left stick button to see the controls. Analog stick movement is ignored in menus and games.
 
 ## Play on the desktop
 

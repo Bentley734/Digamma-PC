@@ -8,9 +8,10 @@ The Windows icons use the RetroArch mark from Digamma 0.3.3 (icon.webp).
 RetroArch is a project of the Libretro team, https://www.retroarch.com/.
 
 Pikachu, Bulbasaur, Charmander and Squirtle use supplied Delta artwork.
-Rayquaza SP uses the supplied green Game Boy Advance SP skin. The Pokémon
-characters and the Pokémon, Game Boy Advance and Delta marks belong to
-their respective owners. Digamma PC is an independent project.
+Rayquaza SP uses the supplied green Game Boy Advance SP skin. The skins
+folder includes nine additional supplied designs. The Pokémon characters
+and the Pokémon, Game Boy, Nintendo, Analogue Pocket and Delta marks
+belong to their respective owners. Digamma PC is an independent project.
 
 The Windows adaptation adds a native player and audio output, an optional
 libretro frontend, a desktop window and a VODKA phone adapter. Source and

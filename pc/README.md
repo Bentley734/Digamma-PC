@@ -36,11 +36,21 @@ Open **Settings → Menu style** and press left or right on the D-pad or keyboar
 | Liquid Glass | Translucent controls with curved highlights over a blue and teal background |
 | Vaporwave | The original sunset, pixel art and lime highlights |
 
-In **Settings → Game skin**, use left or right to cycle through Pocket Black, Atomic Purple, Plain, Pikachu, Bulbasaur, Charmander, Squirtle and Rayquaza SP. The center preview shows your selection. It saves automatically across both players and all six systems, independently of the menu style. Existing installations keep their selected skin.
+In **Settings → Game skin**, press left or right to cycle through the skins. The center preview shows your selection. It saves automatically across both players and all six systems, independently of the menu style. The original translucent skin is now named Atomic Pink. It keeps its saved slot. Atomic Purple is a separate PNG.
 
-Plain centers the game on the full screen. Rayquaza SP has a 660×440 display inside the green frame. The other skins have an 864×778 gameplay area above the controls. The build samples each PNG once for the 864×1536 phone display.
+Plain centers the game on the full screen. Rayquaza SP has a 660×440 display inside the green frame. The other included designs have an 864×778 gameplay area above the controls. Digamma renders the artwork at the phone's 864×1536 resolution.
 
 Choose **Scale → Fit** to fill the SP display with GBA games. Narrower games keep their proportions with black bars on the sides. **Integer** uses whole pixel multiples, so a GBA game appears at 480×320 inside the SP screen. Neither setting changes the artwork or controller mappings. Native video follows cartridge timing. The 30 FPS option limits display updates while emulation continues at cartridge speed.
+
+### Adding PNG skins
+
+1. Copy a PNG into `%LOCALAPPDATA%\VODKA\mods\Digamma\skins` or the `skins` folder beside your standalone `Digamma.exe`. Use a descriptive filename such as `Emerald.png`. No configuration file or naming prefix is needed.
+2. Open **Settings → Game skin**. Digamma checks the folder on entry and about once a second while Settings is open. **R** on the keyboard or **Y** on the controller refreshes the list immediately.
+3. Browse past the eight built-in options. The PNGs follow in alphabetical order. The nine supplied files can be moved out of this folder to hide them. Adding files keeps your current choice. If you remove or rename the selected file, Digamma falls back to Pocket Black.
+
+Use the included portrait PNGs as templates. Lower control panels need black or transparent space above the artwork. For full GBA SP shells, follow the Rayquaza SP layout with a clear black screen, or use a large rectangular transparent screen opening that crosses the center of the image. Digamma measures the artwork and fits gameplay inside the opening. The button artwork is decorative.
+
+Digamma scans the top level of the folder for up to 248 PNGs. Each file must be at most 32 MiB, with 32–8192 pixels per side and at most 16 megapixels. Unreadable or unsupported images are skipped. If a copy was still in progress, press **R** or **Y** after it finishes.
 
 ### Saves
 
@@ -55,8 +65,8 @@ bsnes manages its own `saves/<stem>.srm` file. Return to the library or close th
 | Navigate or move | Arrows | D-pad only |
 | Open item | Enter | A |
 | Previous or next page | Left / Right | D-pad left / right |
-| Refresh library | R | Y |
-| Back from menu | Backspace | B |
+| Refresh library or skins in Settings | R | Y |
+| Back one menu level | Backspace | B |
 | Back from gameplay | Backspace | Click right stick |
 | A / B | Z / X | A / B |
 | Start | Enter | R1 (RB) or Menu |

@@ -17,7 +17,7 @@ sys.path.insert(0, str(ROOT))
 from pc.vodka.build import BASE, REV
 
 
-NAME = "Digamma-PC-v0.3.0"
+NAME = "Digamma-PC-v0.4.0"
 BUILD = ROOT / "build/pc"
 RELEASE = ROOT / "build/release"
 APP = "mods/Digamma/"
@@ -83,6 +83,13 @@ def runtime(source):
             raise ValueError(f"Rebuild before packaging the updated {name}")
         files[APP + name] = data
     files[APP + "fetch_cores.py"] = source["pc/fetch_cores.py"]
+    # User replacements can share a bundled skin's filename. Ship the indexed artwork.
+    bundled = PurePosixPath("pc/skins")
+    skins = [p for p in map(PurePosixPath, source) if p.parent == bundled and p.suffix.lower() == ".png"]
+    if len(skins) != 9:
+        raise ValueError("Stage all nine bundled PNGs in pc/skins before packaging")
+    for skin in skins:
+        files[APP + "skins/" + skin.name] = source[skin.as_posix()]
     for name in ("cores", "saves", "system", "roms/GB", "roms/GBC", "roms/GBA",
                  "roms/NES", "roms/SNES", "roms/Genesis"):
         files[APP + name + "/"] = b""

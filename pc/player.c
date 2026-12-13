@@ -5,12 +5,14 @@
 #include "retro.h"
 #include "save_file.h"
 #include "sound.h"
+#include "skins.h"
 
 #include <windows.h>
 #include <xinput.h>
 #include <direct.h>
 #include <stdio.h>
 #include <string.h>
+#include <wchar.h>
 
 enum {
     CONFIRM = 1 << 16, BACK = 1 << 17, REFRESH = 1 << 18, HELP = 1 << 19,
@@ -26,6 +28,21 @@ static int initialized, visible, armed, dirty, audio, previous_page;
 static unsigned previous, edges;
 static double next_frame, next_save, next_video, repeat;
 static const uint8_t choices[OPTIONS] = {SKIN_COUNT, 2, 2, 2, 2, 2, MENU_STYLES};
+static double next_skin_scan;
+/* Keep the legacy byte profile for built-ins. The sorted position of a PNG
+ * is transient, so custom profiles store the filename stem in UTF-16. */
+struct custom_profile {
+    uint8_t prefs[OPTIONS], version;
+    wchar_t name[MAX_PATH];
+};
+static wchar_t preferred_skin[MAX_PATH];
+
+static void refresh_skins(double now, int force)
+{
+    if (pc_skins_scan(force)) dirty = 1;
+    if (preferred_skin[0]) ui.prefs[THEME] = pc_skin_find(preferred_skin);
+    next_skin_scan = now + 0.8;
+}
 
 static void notice(const char *message)
 {
@@ -74,6 +91,8 @@ static int init(void)
     snprintf(file, sizeof file, "%s\\system", root);
     _mkdir(file);
     if (!view_init()) return 0;
+    preferred_skin[0] = 0;
+    next_skin_scan = 0;
 
     /* The desktop player and VODKA can share a library, never a save writer. */
     snprintf(file, sizeof file, "%s\\player.lock", saves);
@@ -86,8 +105,17 @@ static int init(void)
         /* Six-byte profiles have no menu style. Upgrade on the next edit. */
         if (status == GB_CORE_LOAD_SAVE_FORMAT)
             status = digamma_read_save(settings, data, MENU_STYLE);
+        if (status == GB_CORE_LOAD_SAVE_FORMAT) {
+            struct custom_profile profile = {0};
+            status = digamma_read_save(settings,(uint8_t *)&profile,sizeof profile);
+            if (!status && profile.version == 1 && !profile.name[MAX_PATH-1]) {
+                memcpy(data,profile.prefs,OPTIONS);
+                wcscpy(preferred_skin,profile.name);
+            }
+        }
         if (!status)
             for (int i = 0; i < OPTIONS; ++i) if (data[i] < choices[i]) ui.prefs[i] = data[i];
+        if (preferred_skin[0]) refresh_skins(0,0);
         scan();
     }
     initialized = 1;
@@ -200,8 +228,20 @@ static void change(int option, int step)
         if (!save()) return;
         unload();
     }
-    ui.prefs[option] = (ui.prefs[option] + choices[option] + step) % choices[option];
-    if (digamma_replace_save(settings, ui.prefs, sizeof ui.prefs))
+    int count = option == THEME ? pc_skin_count() : choices[option];
+    ui.prefs[option] = (ui.prefs[option] + count + step) % count;
+    if (option == THEME) {
+        int index = ui.prefs[THEME];
+        wcscpy(preferred_skin,index < SKIN_COUNT ? L"" : pc_skin_get(index)->name);
+    }
+    struct custom_profile profile = {.version = 1};
+    memcpy(profile.prefs,ui.prefs,OPTIONS);
+    if (preferred_skin[0]) {
+        profile.prefs[THEME] = SKIN_BLACK;
+        wcscpy(profile.name,preferred_skin);
+    }
+    if (digamma_replace_save(settings,(const uint8_t *)&profile,
+                             preferred_skin[0] ? sizeof profile : sizeof ui.prefs))
         notice("Could not save preferences.");
 }
 
@@ -216,8 +256,9 @@ static int menu(unsigned pressed, double now)
         ui.page = HOME;
         return 0;
     }
-    if ((pressed & REFRESH) && ui.page != SETTINGS) {
-        scan();
+    if (pressed & REFRESH) {
+        refresh_skins(now,ui.page == SETTINGS);
+        if (ui.page != SETTINGS) scan();
         if (ui.page == LIBRARY) open_shelf(ui.section);
         return 0;
     }
@@ -238,6 +279,7 @@ static int menu(unsigned pressed, double now)
     } else if (pressed & CONFIRM) {
         if (ui.page == HOME && ui.cursor < SYSTEMS) open_shelf(ui.cursor);
         else if (ui.page == HOME && ui.cursor == SYSTEMS) {
+            refresh_skins(now,0);
             ui.page = SETTINGS;
             ui.cursor = option_at_row(0);
         } else if (ui.page == HOME || load(ui.games[ui.cursor])) {
@@ -348,7 +390,9 @@ static int tick(double now, unsigned held, const uint8_t **frame)
         visible = dirty = 1;
         armed = previous = 0;
         if (ui.page == PLAY) focus_play(now);
+        if (ui.page == SETTINGS) next_skin_scan = 0;
     }
+    if (ui.page == SETTINGS && now >= next_skin_scan) refresh_skins(now,0);
     if (!armed && !held) {
         armed = 1;
         if (ui.page == PLAY) {
