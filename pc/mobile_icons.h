@@ -2,6 +2,8 @@
 #pragma once
 #include <math.h>
 
+enum symbol { CART, GEAR, RESUME, PAUSE, PALETTE, SCALE, SCREEN, PAD, SPEAKER, CHIP, MUTED, STYLE };
+
 /* Shape coordinates are logical units relative to the icon center.
  * Round rectangles take half-extents, lines take a stroke radius. */
 static int mi_disk(float x, float y, float r)

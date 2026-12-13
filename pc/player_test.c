@@ -29,8 +29,6 @@ static void check_gamepad(void)
         {XINPUT_GAMEPAD_RIGHT_SHOULDER, DIGAMMA_START},
         {XINPUT_GAMEPAD_START, DIGAMMA_START},
         {XINPUT_GAMEPAD_LEFT_SHOULDER, FB_DIGAMMA_L2},
-        {XINPUT_GAMEPAD_LEFT_THUMB, HELP},
-        {XINPUT_GAMEPAD_RIGHT_THUMB, BACK},
     };
     for (enum screen page = HOME; page <= PLAY; ++page) {
         for (size_t i = 0; i < sizeof cases / sizeof *cases; ++i) {
@@ -43,15 +41,24 @@ static void check_gamepad(void)
             p.sThumbLY = p.sThumbRX = INT16_MIN;
             CHECK(gamepad_input(&p, page) == cases[i].expected);
         }
-        XINPUT_GAMEPAD p = {.bLeftTrigger = 149, .bRightTrigger = 149};
+        XINPUT_GAMEPAD p = {.wButtons = XINPUT_GAMEPAD_LEFT_THUMB};
+        CHECK(gamepad_input(&p, page) == (page == PLAY ? PAD_L3 : HELP));
+        p.wButtons = XINPUT_GAMEPAD_RIGHT_THUMB;
+        CHECK(gamepad_input(&p, page) == (page == PLAY ? PAD_R3 : BACK));
+        p.wButtons = XINPUT_GAMEPAD_A;
+        CHECK(gamepad_input(&p, page) == (page == PLAY ? DIGAMMA_A : DIGAMMA_A | CONFIRM));
+        p.wButtons = XINPUT_GAMEPAD_B;
+        CHECK(gamepad_input(&p, page) == (page == PLAY ? DIGAMMA_B : BACK));
+        unsigned lt = page == PLAY ? PAD_LT : TOGGLE_AUDIO;
+        p = (XINPUT_GAMEPAD){.bLeftTrigger = 149, .bRightTrigger = 149};
         CHECK(gamepad_input(&p, page) == 0);
         p.bRightTrigger = 150;
         CHECK(gamepad_input(&p, page) == FB_DIGAMMA_R2);
         p.bRightTrigger = 149;
         p.bLeftTrigger = 150;
-        CHECK(gamepad_input(&p, page) == TOGGLE_AUDIO);
+        CHECK(gamepad_input(&p, page) == lt);
         p.bLeftTrigger = p.bRightTrigger = 255;
-        CHECK(gamepad_input(&p, page) == (TOGGLE_AUDIO | FB_DIGAMMA_R2));
+        CHECK(gamepad_input(&p, page) == (lt | FB_DIGAMMA_R2));
     }
 }
 
@@ -62,7 +69,9 @@ static int step(unsigned held)
     image = NULL;
     int result = tick(now, held, &image);
     CHECK(!audio && (result <= 0 || image));
-    return result;
+    if (result > 0)
+        CHECK(result == (ui.page == PLAY && !ui.pad_shortcuts ? FRAME_PAD_LOCKED : 1));
+    return result > 0 ? 1 : result;
 }
 
 static void press(unsigned keys)
@@ -93,15 +102,15 @@ static void check_menu_preferences(void)
     }
     CHECK(ui.cursor == MENU_STYLE);
     press(CONFIRM);
-    CHECK(ui.prefs[MENU_STYLE] == ANDROID);
+    CHECK(ui.prefs[MENU_STYLE] == IPHONE_DARK);
     press(DIGAMMA_RIGHT);
     CHECK(ui.prefs[MENU_STYLE] == LIQUID_GLASS);
     press(DIGAMMA_RIGHT);
-    CHECK(ui.prefs[MENU_STYLE] == VAPORWAVE);
+    CHECK(ui.prefs[MENU_STYLE] == LIQUID_GLASS_DARK);
     press(DIGAMMA_RIGHT);
     CHECK(ui.prefs[MENU_STYLE] == IPHONE);
     press(DIGAMMA_LEFT);
-    CHECK(ui.prefs[MENU_STYLE] == VAPORWAVE && !memcmp(ui.prefs, legacy, sizeof legacy));
+    CHECK(ui.prefs[MENU_STYLE] == LIQUID_GLASS_DARK && !memcmp(ui.prefs, legacy, sizeof legacy));
     digamma_shutdown();
 
     /* Start at legacy Plain, restart after every edit, then cycle backwards. */
@@ -113,7 +122,7 @@ static void check_menu_preferences(void)
     _Static_assert(SKIN_COUNT == sizeof cycle, "Test every game skin");
     for (int i = 0; i <= SKIN_COUNT; ++i) {
         CHECK(init() && lock != INVALID_HANDLE_VALUE);
-        CHECK(ui.prefs[THEME] == cycle[i % SKIN_COUNT] && ui.prefs[MENU_STYLE] == VAPORWAVE);
+        CHECK(ui.prefs[THEME] == cycle[i % SKIN_COUNT] && ui.prefs[MENU_STYLE] == LIQUID_GLASS_DARK);
         CHECK(!memcmp(ui.prefs+1, legacy+1, sizeof legacy-1));
         CHECK(step(0) == 1);
         press(DIGAMMA_UP);
@@ -126,7 +135,7 @@ static void check_menu_preferences(void)
     }
     for (int i = SKIN_COUNT-1; i >= 0; --i) {
         press(DIGAMMA_LEFT);
-        CHECK(ui.prefs[THEME] == cycle[i] && ui.prefs[MENU_STYLE] == VAPORWAVE);
+        CHECK(ui.prefs[THEME] == cycle[i] && ui.prefs[MENU_STYLE] == LIQUID_GLASS_DARK);
     }
     digamma_shutdown();
 }
@@ -140,10 +149,72 @@ static unsigned gba_color(XINPUT_GAMEPAD p)
     return (pixel[2] > 127) * 4 + (pixel[1] > 127) * 2 + (pixel[0] > 127);
 }
 
+static void check_pad_shortcuts(void)
+{
+    static const unsigned locked[] = {0, PAD_L3, 0, PAD_R3, 0, PAD_LT, 0};
+    for (size_t i = 0; i < sizeof locked / sizeof *locked; ++i) {
+        CHECK(step(locked[i]) >= 0 && ui.page == PLAY && !ui.pad_shortcuts);
+        CHECK(!ui.help && ui.prefs[MUTE]);
+    }
+
+    /* Stagger clicks, release one, then squeeze again before releasing both. */
+    unsigned both = PAD_L3 | PAD_R3;
+    ui.pad = 1;
+    CHECK(step(PAD_R3) >= 0 && !ui.pad_shortcuts);
+    CHECK(ui.pad_hint);
+    for (int i = 0; i < 8; ++i) CHECK(step(both) >= 0 && ui.pad_shortcuts && !ui.help);
+    now += 3.1;
+    CHECK(step(both) == 1 && !ui.pad_hint && ui.pad_shortcuts);
+    CHECK(step(PAD_L3) >= 0 && !ui.help);
+    CHECK(step(both) >= 0 && ui.pad_shortcuts);
+    CHECK(step(PAD_R3) >= 0 && step(0) >= 0 && ui.page == PLAY && ui.pad_shortcuts);
+    XINPUT_GAMEPAD p = {.wButtons = XINPUT_GAMEPAD_B};
+    CHECK(gba_color(p) == 5 && ui.page == PLAY);
+
+    /* Hold Help for both sound toggles to keep the output device closed. */
+    CHECK(step(PAD_L3) >= 0 && ui.help);
+    CHECK(step(PAD_L3 | PAD_LT) >= 0 && ui.help && !ui.prefs[MUTE]);
+    CHECK(step(PAD_L3 | PAD_LT) >= 0 && !ui.prefs[MUTE]);
+    CHECK(step(PAD_L3) >= 0 && ui.help);
+    CHECK(step(PAD_L3 | PAD_LT) >= 0 && ui.prefs[MUTE]);
+    CHECK(step(0) >= 0 && !ui.help);
+
+    CHECK(step(PAD_L3) >= 0 && ui.help);
+    CHECK(step(both) >= 0 && !ui.pad_shortcuts && !ui.help);
+    CHECK(step(PAD_R3) >= 0 && step(0) >= 0 && ui.page == PLAY);
+    CHECK(step(both) >= 0 && ui.pad_shortcuts && step(0) >= 0);
+    /* R3 first must cancel the pending Back when L3 joins the chord. */
+    CHECK(step(PAD_R3) >= 0 && step(both) >= 0 && !ui.pad_shortcuts);
+    CHECK(step(0) >= 0 && ui.page == PLAY);
+    CHECK(step(both) >= 0 && ui.pad_shortcuts && step(0) >= 0);
+
+    /* R3 acts on release. Held B becomes Back in the library but must not fire. */
+    p.wButtons |= XINPUT_GAMEPAD_RIGHT_THUMB;
+    CHECK(step(gamepad_input(&p,ui.page)) >= 0 && ui.page == PLAY);
+    p.wButtons = XINPUT_GAMEPAD_B;
+    CHECK(step(gamepad_input(&p,ui.page)) == 1 && ui.page == LIBRARY && !armed);
+    for (int i = 0; i < 8; ++i)
+        CHECK(step(gamepad_input(&p,ui.page)) >= 0 && ui.page == LIBRARY && !armed);
+    CHECK(step(0) >= 0 && armed);
+    press(CONFIRM);
+    CHECK(ui.page == PLAY && !ui.pad_shortcuts && ui.pad_hint && step(0) >= 0 && armed);
+    CHECK(step(both) == 1 && ui.pad_shortcuts && !digamma_update(0, NULL));
+    CHECK(step(both) == 1 && !armed && !ui.pad_shortcuts);
+    CHECK(step(0) == 1 && armed && ui.page == PLAY);
+    ui.pad = 0;
+    CHECK(step(HELP) == 1 && ui.help);
+    CHECK(step(HELP | TOGGLE_AUDIO) == 1 && !ui.prefs[MUTE]);
+    CHECK(step(HELP) >= 0 && step(HELP | TOGGLE_AUDIO) == 1 && ui.prefs[MUTE]);
+    CHECK(step(0) == 1 && !ui.help);
+    press(BACK);
+    CHECK(ui.page == LIBRARY && !armed);
+}
+
 static void check_gba_controls(int builtin)
 {
     CHECK(init() && lock != INVALID_HANDLE_VALUE);
     ui.prefs[MUTE] = 1;
+    ui.prefs[SWAP] = 0;
     ui.prefs[BACKEND] = builtin;
     CHECK(step(0) == 1);
     open_shelf(DIGAMMA_SECTION_GBA);
@@ -151,6 +222,8 @@ static void check_gba_controls(int builtin)
     CHECK(ui.page == PLAY && !armed);
     XINPUT_GAMEPAD p = {.sThumbLX = INT16_MAX, .sThumbRY = INT16_MIN};
     CHECK(gba_color(p) == 4 && armed);  /* Red, idle even with sticks held. */
+    p.wButtons = XINPUT_GAMEPAD_B;
+    CHECK(!ui.pad_shortcuts && gba_color(p) == 5 && ui.page == PLAY); /* Magenta, B. */
     p.wButtons = XINPUT_GAMEPAD_DPAD_RIGHT;
     CHECK(gba_color(p) == 3);           /* Cyan, right. */
     p.wButtons = XINPUT_GAMEPAD_RIGHT_SHOULDER;
@@ -158,7 +231,8 @@ static void check_gba_controls(int builtin)
     p.wButtons = 0;
     p.bRightTrigger = 255;
     CHECK(gba_color(p) == 2);           /* Green, R without an audio toggle. */
-    printf("D-pad, R1 Start and R2 shoulder passed in %s mGBA.\n", ui.retro ? "libretro" : "built-in");
+    check_pad_shortcuts();
+    printf("B, D-pad, shoulders and shortcut lock passed in %s mGBA.\n", ui.retro ? "libretro" : "built-in");
     digamma_shutdown();
 }
 
@@ -175,16 +249,17 @@ static void snapshot(const char *directory, const char *name)
 /* Capture equivalent screens with short and long labels in every style. */
 static void style_snapshots(const char *directory, struct ui mock, const char *name)
 {
-    static const char *styles[] = {"iphone","android","glass","vaporwave"};
-    uint32_t previous_hash = 0;
+    static const char *styles[] = {"iphone","iphone-dark","glass","glass-dark"};
+    uint32_t hashes[MENU_STYLES];
     for (int i = 0; i < MENU_STYLES; ++i) {
         mock.prefs[MENU_STYLE] = i;
         image = view_draw(&mock, (struct digamma_video){0});
         uint32_t hash = 0;
         for (int j = 0; j < PC_WIDTH * PC_HEIGHT; j += 127)
             hash = hash * 16777619u ^ image[4*j];
-        CHECK(hash && hash != previous_hash);
-        previous_hash = hash;
+        CHECK(hash);
+        for (int k = 0; k < i; ++k) CHECK(hash != hashes[k]);
+        hashes[i] = hash;
         char file[64];
         snprintf(file,sizeof file,"%s-%s",styles[i],name);
         snapshot(directory,file);
@@ -293,6 +368,12 @@ static void theme_preview(const char *directory)
         snprintf(name, sizeof name, "picker-%s", names[skin]);
         snapshot(directory, name);
     }
+    struct ui mock = {.page = PLAY, .pad = 1, .pad_hint = 1, .prefs = {[THEME] = SKIN_RAYQUAZA_SP}};
+    for (int on = 0; on < 2; ++on) {
+        mock.pad_shortcuts = on;
+        image = view_draw(&mock,(struct digamma_video){gba[0][0], 240, 160, sizeof gba[0]});
+        snapshot(directory, on ? "pad-unlocked" : "pad-locked");
+    }
 }
 
 static void fixture_path(wchar_t *out, const wchar_t *folder, const wchar_t *file)
@@ -337,7 +418,7 @@ static void check_custom_skins(const char *directory)
     image = view_draw(&picker,(struct digamma_video){0});
     snapshot(directory,"picker-pink");
     picker.prefs[THEME] = SKIN_COUNT+8;
-    picker.prefs[MENU_STYLE] = ANDROID;
+    picker.prefs[MENU_STYLE] = IPHONE_DARK;
     image = view_draw(&picker,(struct digamma_video){0});
     snapshot(directory,"picker-yellow");
     fixture_path(src, L"incoming", L"Surprise.PNG");

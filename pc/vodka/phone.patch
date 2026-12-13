@@ -223,7 +223,7 @@
  const HASH_TEMP_EXIT_CASE: u32 = joaat_case(b"TEMP_EXIT_SCREEN");
 +// B also posts TEMP_EXIT_SCREEN. The player owns Back at every menu level.
 +pub(super) fn handle_app_event(hash: u32) {
-+    if is_hash(hash, HASH_EXIT_LOWER, HASH_EXIT_CASE) {
++    if is_hash(hash, HASH_EXIT_LOWER, HASH_EXIT_CASE) && !super::player::pad_locked() {
 +        phone_screen::set_youtube_open(false);
 +    }
 +}

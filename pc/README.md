@@ -32,9 +32,9 @@ Open **Settings → Menu style** and press left or right on the D-pad or keyboar
 | Menu style | Appearance |
 | --- | --- |
 | iPhone | Light grouped lists, colorful icons and a blue selection. This is the default. |
-| Android | Dark surfaces, round icons and mint highlights |
+| iPhone Dark | Black background, charcoal groups, colorful icons and blue selection |
 | Liquid Glass | Translucent controls with curved highlights over a blue and teal background |
-| Vaporwave | The original sunset, pixel art and lime highlights |
+| Liquid Glass Dark | Midnight background, violet and cyan reflections and a pale lavender selection |
 
 In **Settings → Game skin**, press left or right to cycle through the skins. The center preview shows your selection. It saves automatically across both players and all six systems, independently of the menu style. The original translucent skin is now named Atomic Pink. It keeps its saved slot. Atomic Purple is a separate PNG.
 
@@ -60,6 +60,8 @@ bsnes manages its own `saves/<stem>.srm` file. Return to the library or close th
 
 ### Controls
 
+**Each game starts with the controller locked to the emulator.** B stays in the game. Click both sticks together **(L3 + R3)** and release both to turn on Digamma shortcuts. Then tap R3 to go back, hold L3 for controls or press LT to toggle sound. Click both sticks again to lock the controller. A brief message shows the mode. Keyboard shortcuts are always available.
+
 | Action | Keyboard | XInput controller 1 |
 | --- | --- | --- |
 | Navigate or move | Arrows | D-pad only |
@@ -67,7 +69,8 @@ bsnes manages its own `saves/<stem>.srm` file. Return to the library or close th
 | Previous or next page | Left / Right | D-pad left / right |
 | Refresh library or skins in Settings | R | Y |
 | Back one menu level | Backspace | B |
-| Back from gameplay | Backspace | Click right stick |
+| Toggle controller shortcuts in a game | — | L3 + R3 |
+| Back from gameplay | Backspace | Tap R3 with shortcuts on |
 | A / B | Z / X | A / B |
 | Start | Enter | R1 (RB) or Menu |
 | Select or Mode | Shift | View |
@@ -75,11 +78,11 @@ bsnes manages its own `saves/<stem>.srm` file. Return to the library or close th
 | SNES X / Y | A / S | X / Y |
 | Genesis C | A | X |
 | Genesis X / Y / Z | Q / W / S | LB / RT / Y |
-| Hold for controls and pause | F1 | Click and hold left stick |
-| Toggle sound | M | L2 (LT) |
+| Hold for controls and pause | F1 | Hold L3 with shortcuts on |
+| Toggle sound | M | L2 (LT) with shortcuts on |
 | Close | Esc | Back from the main menu |
 
-Both the phone and the desktop player ignore analog stick movement. Stick clicks still open controls and go back. PlayStation button names assume a controller mapped to XInput. Native SDL and DualSense input are unverified. Windows audio goes to the default playback device. Set the optional `DIGAMMA_KEY` environment variable to a function key before starting VODKA to override F11. Avoid VODKA's existing shortcuts.
+Both the phone and the desktop player ignore analog stick movement. PlayStation button names assume a controller mapped to XInput. Native SDL and DualSense input are unverified. Windows audio goes to the default playback device. Set the optional `DIGAMMA_KEY` environment variable to a function key before starting VODKA to override F11. Avoid VODKA's existing shortcuts.
 
 ## Install or update from source
 

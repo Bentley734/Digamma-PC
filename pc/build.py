@@ -97,14 +97,15 @@ def player(builder, test=False):
             shutil.copyfile(ROOT / "assets/rayquaza-sp.png", tmp / "incoming/Surprise.PNG")
             exe = builder.link(tmp / "player_test.exe", [builder.compile("pc/player_test.c"), *parts], libs)
             subprocess.run([exe, out], cwd=ROOT, check=True, timeout=60)
-        menus = [f"{style}-{screen}" for style in ("iphone", "android", "glass", "vaporwave")
+        menus = [f"{style}-{screen}" for style in ("iphone", "iphone-dark", "glass", "glass-dark")
                  for screen in ("home", "settings", "shelf", "resume", "pause")]
         panels = [name for name in SKINS if name]
         pickers = [f"picker-{name}" for name in SKINS[3:]]
         drops = [f"custom-{i}" for i in range(9)] + [
             "custom-sp", "picker-custom", "picker-pink", "picker-purple", "picker-yellow"]
         for name in (*menus, *panels, *pickers, *drops, "sp-gb", "home", "library", "settings", "help",
-                     "resume", "shelf", "empty", "cores", "purple", "pad-help", "notice", "theme-preview"):
+                     "resume", "shelf", "empty", "cores", "purple", "pad-help", "notice", "theme-preview",
+                     "pad-locked", "pad-unlocked"):
             frame = (out / (name + ".bgra")).read_bytes()
             if name in ("rayquaza-sp", "sp-gb"):
                 artwork = (OUTPUT / "assets/rayquaza-sp.bgra").read_bytes()

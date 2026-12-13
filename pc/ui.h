@@ -12,7 +12,8 @@ enum game_skin {
     SKIN_BLACK, SKIN_PINK, SKIN_PLAIN, SKIN_PIKACHU, SKIN_BULBASAUR,
     SKIN_CHARMANDER, SKIN_SQUIRTLE, SKIN_RAYQUAZA_SP, SKIN_COUNT
 };
-enum menu_style { IPHONE, ANDROID, LIQUID_GLASS, VAPORWAVE, MENU_STYLES };
+/* Keep the existing iPhone and Glass IDs. Both retired slots become dark modes. */
+enum menu_style { IPHONE, IPHONE_DARK, LIQUID_GLASS, LIQUID_GLASS_DARK, MENU_STYLES };
 enum { ROWS = 7, SYSTEMS = DIGAMMA_SECTION_COUNT };
 
 /* Display the cyclic list starting at Menu Style without changing saved IDs. */
@@ -27,7 +28,7 @@ struct ui {
     const char *games[DIGAMMA_ROM_LIMIT];
     uint8_t prefs[OPTIONS];
     char loaded[DIGAMMA_ROM_KEY_MAX + 1], notice[200];
-    int retro, help;
+    int retro, help, pad_shortcuts, pad_hint;
 };
 
 int view_init(void);

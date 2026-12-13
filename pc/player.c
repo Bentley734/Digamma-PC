@@ -16,7 +16,8 @@
 
 enum {
     CONFIRM = 1 << 16, BACK = 1 << 17, REFRESH = 1 << 18, HELP = 1 << 19,
-    TOGGLE_AUDIO = 1 << 20, EXIT_APP = 1 << 21
+    TOGGLE_AUDIO = 1 << 20, EXIT_APP = 1 << 21,
+    PAD_L3 = 1 << 22, PAD_R3 = 1 << 23, PAD_LT = 1 << 24
 };
 
 static struct ui ui;
@@ -27,6 +28,8 @@ static HANDLE lock;
 static int initialized, visible, armed, dirty, audio, previous_page;
 static unsigned previous, edges;
 static double next_frame, next_save, next_video, repeat;
+static int pad_chord, pad_back_pending;
+static double hint_until;
 static const uint8_t choices[OPTIONS] = {SKIN_COUNT, 2, 2, 2, 2, 2, MENU_STYLES};
 static double next_skin_scan;
 /* Keep the legacy byte profile for built-ins. The sorted position of a PNG
@@ -191,6 +194,9 @@ static int load(const char *key)
 static void focus_play(double now)
 {
     armed = ui.help = edges = 0;
+    ui.pad_shortcuts = pad_chord = pad_back_pending = 0;
+    ui.pad_hint = ui.pad;
+    hint_until = ui.pad ? now + 3.0 : 0;
     next_frame = next_video = now;
     next_save = now + 5;
     dirty = 1;
@@ -293,11 +299,40 @@ static int menu(unsigned pressed, double now)
 
 static void play(double now, unsigned keys, unsigned pressed)
 {
+    /* Keep physical stick clicks distinct from keyboard shortcuts. Both
+     * clicks must be released before either can act on its own again. */
+    unsigned sticks = keys & (PAD_L3 | PAD_R3);
+    if (sticks == (PAD_L3 | PAD_R3) && !pad_chord) {
+        pad_chord = 1;
+        pad_back_pending = 0;
+        ui.pad_shortcuts = !ui.pad_shortcuts;
+        hint_until = 0;
+    }
+    /* Also teach the shortcut when a keyboard player picks up a pad. */
+    if (!hint_until && (ui.pad || pad_chord)) {
+        dirty = ui.pad_hint = 1;
+        hint_until = now + 3.0;
+    }
+    if (pad_chord) {
+        if (!sticks) pad_chord = 0;
+    } else if (ui.pad_shortcuts) {
+        /* R3 can be the first half of the chord. Commit Back on release. */
+        if (pressed & PAD_R3) pad_back_pending = 1;
+        if (pad_back_pending && !(sticks & PAD_R3)) pressed |= BACK;
+        if (sticks & PAD_L3) keys |= HELP;
+        if (pressed & PAD_LT) pressed |= TOGGLE_AUDIO;
+    }
+    if (ui.pad_hint && now >= hint_until) {
+        ui.pad_hint = 0;
+        dirty = 1;
+    }
     if (pressed & BACK) {
         notice("");
         pause_game();
         ui.page = previous_page;
-        ui.help = 0;
+        /* A held emulator B must never become a second Back in the library. */
+        armed = previous = edges = 0;
+        ui.help = ui.pad_hint = ui.pad_shortcuts = 0;
         return;
     }
     if (pressed & TOGGLE_AUDIO) {
@@ -347,17 +382,17 @@ static unsigned gamepad_input(const XINPUT_GAMEPAD *p, enum screen page)
     if (b & XINPUT_GAMEPAD_DPAD_DOWN)  pad |= DIGAMMA_DOWN;
     if (b & XINPUT_GAMEPAD_DPAD_LEFT)  pad |= DIGAMMA_LEFT;
     if (b & XINPUT_GAMEPAD_DPAD_RIGHT) pad |= DIGAMMA_RIGHT;
-    if (b & XINPUT_GAMEPAD_A) pad |= DIGAMMA_A | CONFIRM;
+    if (b & XINPUT_GAMEPAD_A) pad |= page == PLAY ? DIGAMMA_A : DIGAMMA_A | CONFIRM;
     if (b & XINPUT_GAMEPAD_B) pad |= page == PLAY ? DIGAMMA_B : BACK;
     if (b & XINPUT_GAMEPAD_X) pad |= FB_DIGAMMA_TRIANGLE;
     if (b & XINPUT_GAMEPAD_Y) pad |= page == PLAY ? FB_DIGAMMA_L3 : REFRESH;
     if (b & XINPUT_GAMEPAD_LEFT_SHOULDER) pad |= FB_DIGAMMA_L2;
     if (b & (XINPUT_GAMEPAD_RIGHT_SHOULDER | XINPUT_GAMEPAD_START)) pad |= DIGAMMA_START;
     if (b & XINPUT_GAMEPAD_BACK) pad |= DIGAMMA_SELECT;
-    if (b & XINPUT_GAMEPAD_RIGHT_THUMB) pad |= BACK;
-    if (b & XINPUT_GAMEPAD_LEFT_THUMB) pad |= HELP;
+    if (b & XINPUT_GAMEPAD_RIGHT_THUMB) pad |= page == PLAY ? PAD_R3 : BACK;
+    if (b & XINPUT_GAMEPAD_LEFT_THUMB) pad |= page == PLAY ? PAD_L3 : HELP;
     if (p->bRightTrigger >= 150) pad |= FB_DIGAMMA_R2;
-    if (p->bLeftTrigger >= 150) pad |= TOGGLE_AUDIO;
+    if (p->bLeftTrigger >= 150) pad |= page == PLAY ? PAD_LT : TOGGLE_AUDIO;
     return pad;
 }
 
@@ -422,7 +457,7 @@ static int tick(double now, unsigned held, const uint8_t **frame)
     struct digamma_video video = {0};
     if (ui.page == PLAY) video = ui.retro ? pc_retro_pixels() : digamma_pixels();
     *frame = view_draw(&ui, video);
-    return 1;
+    return ui.page == PLAY && !ui.pad_shortcuts ? FRAME_PAD_LOCKED : 1;
 }
 
 int digamma_update(int show, const uint8_t **frame)

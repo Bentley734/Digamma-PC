@@ -2,11 +2,11 @@
 
 Play Game Boy, Game Boy Color, Game Boy Advance, NES, Super Nintendo and Genesis cartridges on the GTA VI phone or in a standalone Windows player. Both share your library, saves and settings. No FruitBasket or RetroArch installation is required.
 
-**[Download v0.4.0 for Windows x64](https://github.com/Bentley734/Digamma-PC/releases/download/v0.4.0/Digamma-PC-v0.4.0-win64.zip)** · [Controls](pc/README.md#controls) · [Build from source](pc/README.md#install-or-update-from-source) · [PS5 guide](PS5.md)
+**[Download v0.4.1 for Windows x64](https://github.com/Bentley734/Digamma-PC/releases/download/v0.4.1/Digamma-PC-v0.4.1-win64.zip)** · [Controls](pc/README.md#controls) · [Build from source](pc/README.md#install-or-update-from-source) · [PS5 guide](PS5.md)
 
-| iPhone | Android | Liquid Glass | Vaporwave |
+| iPhone | iPhone Dark | Liquid Glass | Liquid Glass Dark |
 | :---: | :---: | :---: | :---: |
-| ![Light grouped library](docs/library.png) | ![Dark Material-style library](docs/android.png) | ![Glass library](docs/liquid-glass.png) | ![Pixel-art library](docs/vaporwave.png) |
+| ![Light grouped library](docs/library.png) | ![Dark grouped library](docs/iphone-dark.png) | ![Blue and teal glass library](docs/liquid-glass.png) | ![Midnight glass library](docs/liquid-glass-dark.png) |
 
 Open **Settings → Menu style** to switch between the four looks. Use the D-pad or arrow keys to preview each one. Your choice saves automatically. The default is iPhone.
 
@@ -35,7 +35,9 @@ The phone mod targets **VODKA 0.7.0** and **GTA VI 1.0.2.1**.
 3. Start VODKA with native mods enabled. Open the in-game phone and select **Digamma** or press **F11** while the phone is open.
 4. Pick a system and a cartridge, then release the buttons to play. Hold **F1** for controls, press **Backspace** to return to the library, or press **R** in the library to refresh it.
 
-On a controller, use the **D-pad** for movement and **R1 / RB** for Start. Press **B** in a game list to return to the system list. Release it and press again to close Digamma. Hold the left stick button to see the controls. Analog stick movement is ignored in menus and games.
+On a controller, use the **D-pad** for movement and **R1 / RB** for Start. In a game list, press **B** to return to the system list. Release it and press again to close Digamma.
+
+**While playing, the controller locks to the emulator.** B stays in the game. Click **L3 + R3** together and release both to enable [controller shortcuts](docs/pad-mode.png). Then tap **R3** to go back, hold **L3** to see the controls or press **LT** to toggle sound. Click both sticks together again to lock. Analog stick movement is ignored.
 
 ## Play on the desktop
 

@@ -3,7 +3,7 @@
 use crate::phone_screen::{self as screen, PhoneApp, diag_log};
 use std::os::windows::ffi::{OsStrExt, OsStringExt};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::Ordering;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 use windows_sys::Win32::System::LibraryLoader::{
     GetModuleFileNameW, GetProcAddress, LoadLibraryExW,
@@ -15,6 +15,12 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, GetWindow
 const WIDTH: u32 = 864;
 const HEIGHT: u32 = 1536;
 type Update = unsafe extern "C" fn(i32, *mut *const u8) -> i32;
+const FRAME_PAD_LOCKED: i32 = 2; // pc/player.h
+static PAD_LOCKED: AtomicBool = AtomicBool::new(false);
+
+pub(super) fn pad_locked() -> bool {
+    PAD_LOCKED.load(Ordering::Acquire)
+}
 
 fn player_path() -> Option<PathBuf> {
     let mut buf = vec![0u16; 32768];
@@ -44,6 +50,10 @@ fn update(player: Update, visible: bool) -> bool {
     // SAFETY: only this worker accesses Player. The buffer is valid until the
     // next call, and submit_frame copies it into the renderer's owned storage.
     let result = unsafe { player(i32::from(visible), &mut pixels) };
+    // An idle poll between frames retains the last frame's controller mode.
+    if !visible || result != 0 {
+        PAD_LOCKED.store(visible && result == FRAME_PAD_LOCKED, Ordering::Release);
+    }
     if result > 0 && !pixels.is_null() {
         let bgra = unsafe { std::slice::from_raw_parts(pixels, (WIDTH * HEIGHT * 4) as usize) };
         screen::submit_frame(WIDTH, HEIGHT, bgra);
@@ -114,12 +124,22 @@ mod tests {
     #[test]
     fn back_event_does_not_dismiss_digamma() {
         use super::super::hooks::{handle_app_event, joaat_case, joaat_lower};
+        unsafe extern "C" fn locked(_: i32, _: *mut *const u8) -> i32 { FRAME_PAD_LOCKED }
+        unsafe extern "C" fn idle(_: i32, _: *mut *const u8) -> i32 { 0 }
+        unsafe extern "C" fn unlocked(_: i32, _: *mut *const u8) -> i32 { 1 }
         screen::open_app(PhoneApp::Digamma);
         // The temporary exit event also arrives when B is held in the game list.
         for hash in [0xde4d21cb, joaat_case(b"TEMP_EXIT_SCREEN"), joaat_lower(b"TEMP_EXIT_SCREEN")] {
             handle_app_event(hash);
             assert!(screen::is_youtube_open());
         }
+        assert!(update(locked, true) && update(idle, true));
+        for hash in [joaat_case(b"EXIT"), joaat_lower(b"EXIT"), 0xde4d21cb] {
+            handle_app_event(hash);
+            assert!(screen::is_youtube_open());
+        }
+        assert!(update(idle, false) && !pad_locked());
+        assert!(update(locked, true) && update(unlocked, true) && !pad_locked());
         handle_app_event(joaat_lower(b"EXIT"));
         assert!(!screen::is_youtube_open());
     }

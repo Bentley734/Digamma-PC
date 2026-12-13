@@ -6,7 +6,6 @@
 #include <stdio.h>
 #include <string.h>
 #include <stdlib.h>
-#include "sunset.h"
 
 static HDC dc;
 static HBITMAP bitmap, old_bitmap;
@@ -14,8 +13,8 @@ static uint8_t *pixels;
 #include "surfaces.h"
 
 enum { TITLE, COMPACT, BODY, SMALL, MONO, BRAND, NUMBER, FONTS };
-static HFONT typefaces[MENU_STYLES][FONTS];
-static HFONT *fonts;
+static HFONT fonts[2][FONTS];
+static HFONT *face;
 static enum menu_style style;
 struct palette {
     COLORREF background, panel, line, faint, text, secondary, accent, focus, on_focus, key, warning;
@@ -25,19 +24,25 @@ static const struct palette palettes[] = {
         INK(0xf2f2f7), INK(0xffffff), INK(0xdcdce1), INK(0x93939e), INK(0x121216),
         INK(0x5e5e69), INK(0x0065db), INK(0x0074ed), INK(0xffffff), INK(0xe1e3ed), INK(0x9e4300)
     },
-    [ANDROID] = {
-        INK(0x0e1513), INK(0x1c2623), INK(0x37433f), INK(0x95aba2), INK(0xe2eae5),
-        INK(0xb2c5bd), INK(0x97efcb), INK(0xa2f2d0), INK(0x043828), INK(0x293d36), INK(0xffcd88)
+    [IPHONE_DARK] = {
+        INK(0x000000), INK(0x1c1c1e), INK(0x38383a), INK(0x919198), INK(0xfafafa),
+        INK(0xbdbdc5), INK(0x64b5ff), INK(0x006de0), INK(0xffffff), INK(0x202d40), INK(0xffb34d)
     },
     [LIQUID_GLASS] = {
         INK(0x0a2045), INK(0x173765), INK(0x53779c), INK(0xb1d5f7), INK(0xffffff),
         INK(0xd9edff), INK(0xacfcff), INK(0xe0f6ff), INK(0x082554), INK(0x234976), INK(0xffdd92)
     },
-    [VAPORWAVE] = {
-        INK(0x0e101b), INK(0x1f2334), INK(0x32374e), INK(0x7d86a2), INK(0xf6f7fa),
-        INK(0xbcc3da), INK(0xc8fc6b), INK(0xc8fc6b), INK(0x0e101b), INK(0x2b3044), INK(0xffc16f)
+    [LIQUID_GLASS_DARK] = {
+        INK(0x070916), INK(0x191c39), INK(0x474d72), INK(0xb4b7db), INK(0xf9faff),
+        INK(0xd3d8f8), INK(0xc9c0ff), INK(0xe3ddff), INK(0x191636), INK(0x2d2d53), INK(0xffbda3)
     },
 };
+
+static int is_glass(enum menu_style s)
+{
+    return s == LIQUID_GLASS || s == LIQUID_GLASS_DARK;
+}
+
 static const struct palette *look;
 static const char *systems[] = {"Game Boy", "Game Boy Color", "Game Boy Advance",
                                "NES", "Super Nintendo", "Sega Genesis"};
@@ -49,11 +54,10 @@ void view_destroy(void)
     if (old_bitmap) SelectObject(dc, old_bitmap);
     if (bitmap) DeleteObject(bitmap);
     if (dc) DeleteDC(dc);
-    free(glass);
-    glass = NULL;
-    for (int s = 0; s < MENU_STYLES; ++s) for (int i = 0; i < FONTS; ++i) {
-        if (typefaces[s][i]) DeleteObject(typefaces[s][i]);
-        typefaces[s][i] = NULL;
+    destroy_glass();
+    for (int s = 0; s < 2; ++s) for (int i = 0; i < FONTS; ++i) {
+        if (fonts[s][i]) DeleteObject(fonts[s][i]);
+        fonts[s][i] = NULL;
     }
     dc = NULL;
     old_bitmap = bitmap = NULL;
@@ -74,20 +78,16 @@ int view_init(void)
     SetBkMode(dc, TRANSPARENT);
     SelectObject(dc, GetStockObject(NULL_PEN));
     SelectObject(dc, GetStockObject(DC_BRUSH));
-    make_sunset();
-    static const int sizes[MENU_STYLES][FONTS] = {
-        [IPHONE] = {40,30,20,17,15,18,19}, [ANDROID] = {40,30,20,17,15,17,16},
-        [LIQUID_GLASS] = {41,30,20,17,15,18,19}, [VAPORWAVE] = {41,29,21,17,15,17,19}
+    static const int sizes[2][FONTS] = {
+        {40,30,20,17,15,18,19}, {41,30,20,17,15,18,19}
     };
-    for (int s = 0; s < MENU_STYLES; ++s) for (int i = 0; i < FONTS; ++i) {
-        int mono = s == VAPORWAVE && i >= MONO;
-        int weight = i == TITLE || i == COMPACT ? (s == ANDROID ? FW_NORMAL : FW_BOLD) :
-                     mono ? FW_BOLD : i == BODY || i == NUMBER ? FW_NORMAL : FW_SEMIBOLD;
-        if (s == VAPORWAVE && i == BODY) weight = FW_SEMIBOLD;
-        typefaces[s][i] = CreateFontW(-2 * sizes[s][i], 0, 0, 0, weight,
+    for (int s = 0; s < 2; ++s) for (int i = 0; i < FONTS; ++i) {
+        int weight = i == TITLE || i == COMPACT ? FW_BOLD :
+                     i == BODY || i == NUMBER ? FW_NORMAL : FW_SEMIBOLD;
+        fonts[s][i] = CreateFontW(-2 * sizes[s][i], 0, 0, 0, weight,
                                0, 0, 0, DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS,
-                               ANTIALIASED_QUALITY, DEFAULT_PITCH, mono ? L"Consolas" : L"Segoe UI");
-        if (!typefaces[s][i]) goto fail;
+                               ANTIALIASED_QUALITY, DEFAULT_PITCH, L"Segoe UI");
+        if (!fonts[s][i]) goto fail;
     }
     return 1;
 fail:
@@ -107,36 +107,24 @@ static void label(int x, int y, int width, int height, int font, COLORREF color,
                   const char *text, unsigned align)
 {
     RECT rect = {x*2, y*2, (x+width)*2, (y+height)*2};
-    SelectObject(dc, fonts[font]);
+    SelectObject(dc, face[font]);
     SetTextColor(dc, color);
     DrawTextA(dc, text, -1, &rect, DT_NOPREFIX | align |
               (align & DT_WORDBREAK ? 0 : DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS));
 }
 
-#include "sprites.h"
 #include "mobile_icons.h"
 
 static int measure(const char *text, int font)
 {
     SIZE size;
-    SelectObject(dc, fonts[font]);
+    SelectObject(dc, face[font]);
     GetTextExtentPoint32A(dc, text, (int)strlen(text), &size);
     return (size.cx+1)/2;
 }
 
-static void symbol_at(int x, int y, enum symbol id, COLORREF color)
-{
-    if (style == VAPORWAVE) glyph(x,y,id,color);
-    else mobile_glyph(x,y,id,color);
-}
-
 static void chevron(int x, int y, int direction, COLORREF ink)
 {
-    if (style == VAPORWAVE) {
-        for (int i = -3; i <= 3; i++)
-            box(x + direction*(3-abs(i))*2, y+2*i-1, 3, 3, 0, ink);
-        return;
-    }
     GdiFlush();
     for (int j = -15; j <= 15; ++j) for (int i = -4; i <= 16; ++i) {
         float t = max(0,min(12,(i-abs(j)+12)*0.5f));
@@ -149,19 +137,16 @@ static void chevron(int x, int y, int direction, COLORREF ink)
 static void cap(int x, int y, const char *key, const char *action)
 {
     int w = max(29, measure(key, MONO)+15);
-    if (style == VAPORWAVE) {
-        box(x,y,w,26,5,INK(0x4d536c));
-        box(x,y,w,24,5,look->key);
-    } else round_box(x,y,w,26,style == IPHONE ? 7 : 13,look->key);
-    label(x,y-1,w,26,MONO,style == VAPORWAVE ? look->text : look->accent,key,DT_CENTER);
+    round_box(x,y,w,26,is_glass(style) ? 13 : 7,look->key);
+    label(x,y-1,w,26,MONO,look->accent,key,DT_CENTER);
     label(x+w+9,y-2,184-w,29,SMALL,look->secondary,action,DT_LEFT);
 }
 
 static void commands(const struct ui *u)
 {
     int pad = u->pad, library = u->page == LIBRARY, home = u->page == HOME;
-    if (style == LIQUID_GLASS) lens(13,666,406,90,26,0);
-    else if (style != ANDROID) box(23,668,386,1,0,look->line);
+    if (is_glass(style)) lens(13,666,406,90,26,0);
+    else box(23,668,386,1,0,look->line);
     if (u->page == SETTINGS) {
         cap(25,682,pad ? "D-pad" : "Up / Down","Move");
         if (u->cursor == THEME) cap(219,682,pad ? "Y" : "R","Refresh");
@@ -177,46 +162,11 @@ static void commands(const struct ui *u)
     cap(219,718,pad ? "B" : home ? "Esc" : "Backspace",home ? "Close" : "Back");
 }
 
-/* Material-style rosette, drawn at the phone's native resolution. */
-static void rosette(int x, int y, enum symbol id)
+static void heading(const char *title, const char *sub)
 {
-    GdiFlush();
-    for (int j = -84; j <= 84; ++j) for (int i = -84; i <= 84; ++i) {
-        float a = atan2f((float)j,(float)i);
-        float r = sqrtf((float)(i*i+j*j));
-        float extent = 76 + 6*cosf(10*a);
-        uint32_t *p = (uint32_t *)pixels + (2*y+j)*PC_WIDTH+2*x+i;
-        *p = tint(*p,0x224d3e,extent-r);
-        if (r < 56) {
-            int samples = 0;
-            for (int v = 0; v < 2; v++) for (int u = 0; u < 2; u++) {
-                float a = (i+u*0.5f)*0.26f, b = (j+v*0.5f)*0.26f;
-                samples += mi_glyph(a*0.96f-b*0.28f,a*0.28f+b*0.96f,id);
-            }
-            *p = mix(*p,INK(look->accent),samples,4);
-        }
-    }
-}
-
-static void heading(const char *title, const char *sub, enum symbol emblem)
-{
-    int compact = measure(title,TITLE) > 265;
-    int font = compact ? COMPACT : TITLE;
-    if (style == VAPORWAVE) {
-        glyph(37,36,CART,look->accent);
-        SetTextCharacterExtra(dc,4);
-        label(59,21,167,30,BRAND,look->accent,"DIGAMMA",DT_LEFT);
-        SetTextCharacterExtra(dc,0);
-        label(26,51,375,56,font,look->background,title,DT_LEFT);
-    } else {
-        if (style == ANDROID) {
-            if (!compact) rosette(359,77,emblem);
-            label(27,19,200,30,BRAND,look->accent,"Digamma",DT_LEFT);
-        } else {
-            mobile_glyph(38,35,PAD,look->accent);
-            label(57,19,200,30,BRAND,look->accent,"Digamma",DT_LEFT);
-        }
-    }
+    int font = measure(title,TITLE) > 265 ? COMPACT : TITLE;
+    mobile_glyph(38,35,PAD,look->accent);
+    label(57,19,200,30,BRAND,look->accent,"Digamma",DT_LEFT);
     label(25,49,389,56,font,look->text,title,DT_LEFT);
     label(27,102,350,30,SMALL,look->secondary,sub,DT_LEFT);
 }
@@ -226,34 +176,23 @@ static void heading(const char *title, const char *sub, enum symbol emblem)
 static int tile(const struct ui *u, int row, int count, int selected)
 {
     int settings = u->page == SETTINGS, home = u->page == HOME;
-    int y = 151 + row*(settings ? 54 : 63);
-    int h = settings ? 48 : 55;
+    if (is_glass(style)) {
+        int y = 151 + row*(settings ? 54 : 63), h = settings ? 48 : 55;
+        lens(17,y,398,h,settings ? 19 : 23,selected);
+        return y+h/2;
+    }
+    int h = settings ? 53 : 60;
+    int y = 149 + h*row + (home && row >= SYSTEMS ? 16 + (row-SYSTEMS)*9 : 0);
     int first = !row || (home && row >= SYSTEMS);
     int last = row == count-1 || (home && row >= SYSTEMS-1);
     COLORREF fill = selected ? look->focus : look->panel;
-    switch (style) {
-    case IPHONE:
-        h = settings ? 53 : 60;
-        y = 149 + h*row + (home && row >= SYSTEMS ? 16 + (row-SYSTEMS)*9 : 0);
-        surface(19,y,394,h,first ? 17 : 0,last ? 17 : 0,fill,fill);
+    surface(19,y,394,h,first ? 17 : 0,last ? 17 : 0,fill,fill);
+    if (!first && !selected) {
         int previous = settings ? (int)option_at_row(row-1) : row-1+(home ? 0 : u->first);
-        if (!first && !selected && previous != u->cursor) {
+        if (previous != u->cursor) {
             SetDCBrushColor(dc,look->line);
             Rectangle(dc,158,2*y,827,2*y+2);
         }
-        break;
-    case ANDROID: {
-        int r = selected ? h/2 : 6;
-        surface(16,y,400,h,first ? h/2 : r,last ? h/2 : r,fill,fill);
-        break;
-    }
-    case LIQUID_GLASS:
-        lens(17,y,398,h,settings ? 19 : 23,selected);
-        break;
-    default:
-        box(20,y,392,h,11,selected ? INK(0x7cb14c) : look->line);
-        box(21,y+1,390,selected ? h-4 : h-2,10,fill);
-        break;
     }
     return y+h/2;
 }
@@ -269,24 +208,11 @@ static void badge(int x, int y, int system, enum symbol id, int selected, int co
         INK(0x14ae4a), INK(0x0087dc), INK(0x6c48ef), INK(0xec2957),
         INK(0xff7714), INK(0x2f42c8), INK(0x666c7c), INK(0x12a772)
     };
-    static const COLORREF tones[] = {
-        INK(0xbdeec4), INK(0xa7e9f1), INK(0xdac6ff), INK(0xffb9b3),
-        INK(0xffdca4), INK(0xb1ccff), INK(0xc3ccc8), INK(0x80f1bd)
-    };
-    COLORREF ink = selected ? look->on_focus : look->secondary;
-    if (style == VAPORWAVE) {
-        if (system >= 0) device(x,y,system);
-        else glyph(x,y,id,id == RESUME && !selected ? look->accent : ink);
-        return;
-    }
-    if (style == IPHONE) {
+    COLORREF ink = selected ? look->on_focus : look->text;
+    if (!is_glass(style)) {
         surface(x-18,y-18,36,36,9,9,top[color],bottom[color]);
         ink = INK(0xffffff);
-    } else if (style == ANDROID) {
-        COLORREF circle = selected ? look->on_focus : INK(mix(0x172622,INK(tones[color]),1,7));
-        round_box(x-19,y-19,38,38,19,circle);
-        ink = selected ? look->focus : tones[color];
-    } else ink = selected ? look->on_focus : look->text;
+    }
     if (system >= 0) mobile_device(x,y,system,ink);
     else mobile_glyph(x,y,id,ink);
 }
@@ -297,7 +223,7 @@ static void home_view(const struct ui *u)
     char text[80];
     for (int i = 0; i < SYSTEMS; i++) total += u->counts[i];
     snprintf(text,sizeof text,"%d cartridge%s",total,total == 1 ? "" : "s");
-    heading("Library",text,PAD);
+    heading("Library",text);
     int rows = SYSTEMS+1+!!u->loaded[0];
     for (int i = 0; i < rows; ++i) {
         int active = u->cursor == i, y = tile(u,i,rows,active);
@@ -309,10 +235,7 @@ static void home_view(const struct ui *u)
         label(83,y-(resume ? 25 : 19),245,resume ? 28 : 38,BODY,ink,name,DT_LEFT);
         if (i < SYSTEMS) {
             snprintf(text,sizeof text,"%d",u->counts[i]);
-            if (style == ANDROID) {
-                round_box(326,y-13,43,26,13,active ? INK(0x79dbb3) : look->key);
-                label(326,y-14,43,26,NUMBER,sub,text,DT_CENTER);
-            } else label(316,y-18,48,36,NUMBER,sub,text,DT_RIGHT);
+            label(316,y-18,48,36,NUMBER,sub,text,DT_RIGHT);
         } else if (resume)
             label(83,y+1,282,22,MONO,sub,digamma_rom_basename(u->loaded),DT_LEFT);
         chevron(382,y,1,active ? ink : look->faint);
@@ -321,27 +244,30 @@ static void home_view(const struct ui *u)
         label(25,592,382,55,SMALL,look->secondary,"Add games to roms, then refresh.",DT_CENTER);
 }
 
-static const char *style_names[MENU_STYLES] = {"iPhone","Android","Liquid Glass","Vaporwave"};
+static const char *style_names[MENU_STYLES] = {
+    "iPhone","iPhone Dark","Liquid Glass","Liquid Glass Dark"
+};
 
 static void style_picker(void)
 {
-    /* Small matching previews complement the immediate full-screen change. */
     for (int i = 0; i < MENU_STYLES; ++i) {
         const struct palette *p = &palettes[i];
-        int x = 23+i*98;
-        int r = i == ANDROID || i == LIQUID_GLASS ? 10 : 4;
-        round_box(x,543,92,71,14,i == (int)style ? look->accent : look->line);
-        surface(x+3,546,86,65,11,11,i == LIQUID_GLASS ? INK(0x2786c9) :
-                i == VAPORWAVE ? INK(0xb4539e) : p->background,p->background);
-        round_box(x+12,555,34,5,2,p->text);
+        int x = 23+i*98, active = i == (int)style;
+        int dark = i == IPHONE_DARK || i == LIQUID_GLASS_DARK;
+        COLORREF top = is_glass(i) ? (dark ? INK(0x45408c) : INK(0x2786c9)) : p->background;
+        round_box(x,536,92,71,14,active ? look->accent : look->line);
+        surface(x+3,539,86,65,11,11,top,p->background);
+        round_box(x+12,548,34,5,2,p->text);
         for (int k = 0; k < 2; ++k) {
-            int y = 566+k*19;
+            int y = 559+k*19;
             COLORREF ink = k ? p->secondary : p->on_focus;
-            round_box(x+11,y,70,16,min(8,r),k ? p->panel : p->focus);
-            round_box(x+16,y+4,8,8,i == ANDROID ? 4 : 2,k && i == IPHONE ? p->focus : ink);
+            round_box(x+11,y,70,16,is_glass(i) ? 8 : 4,k ? p->panel : p->focus);
+            round_box(x+16,y+4,8,8,2,k && !is_glass(i) ? p->focus : ink);
             round_box(x+29,y+6,31-5*k,4,2,ink);
         }
-        label(x-3,617,98,28,MONO,i == (int)style ? look->accent : look->secondary,style_names[i],DT_CENTER);
+        COLORREF ink = active ? look->accent : look->secondary;
+        label(x-3,610,98,21,MONO,ink,is_glass(i) ? "Liquid Glass" : "iPhone",DT_CENTER);
+        label(x-3,630,98,21,MONO,ink,dark ? "Dark" : "Light",DT_CENTER);
     }
 }
 
@@ -350,7 +276,7 @@ static void skin_label(int x, int y, int width, int height, int font, COLORREF c
                        const wchar_t *name, unsigned align)
 {
     RECT rect = {2*x,2*y,2*(x+width),2*(y+height)};
-    SelectObject(dc,fonts[font]);
+    SelectObject(dc,face[font]);
     SetTextColor(dc,color);
     DrawTextW(dc,name,-1,&rect,align|DT_NOPREFIX|DT_SINGLELINE|DT_VCENTER|DT_END_ELLIPSIS);
 }
@@ -379,7 +305,7 @@ static void skin_picker(int selected)
             StretchDIBits(dc,2*x,2*y,2*w,2*h,0,0,PC_WIDTH,height,
                           skin->art,&info,DIB_RGB_COLORS,SRCCOPY);
         } else {
-            symbol_at(center,584,SCREEN,look->secondary);
+            mobile_glyph(center,584,SCREEN,look->secondary);
         }
         skin_label(center-64,634,128,26,MONO,offset ? look->secondary : look->accent,skin->name,DT_CENTER);
     }
@@ -412,7 +338,7 @@ static void settings_view(const struct ui *u)
     char subtitle[64] = "Saved automatically";
     if (u->cursor == THEME)
         snprintf(subtitle,sizeof subtitle,"Skin %d of %d  /  Auto-save on",u->prefs[THEME]+1,pc_skin_count());
-    heading("Settings",subtitle,GEAR);
+    heading("Settings",subtitle);
     for (int row = 0; row < OPTIONS; ++row) {
         int i = option_at_row(row), active = u->cursor == i, y = tile(u,row,OPTIONS,active);
         COLORREF ink = active ? look->on_focus : look->text;
@@ -421,7 +347,7 @@ static void settings_view(const struct ui *u)
         if (i == THEME) {
             const wchar_t *name = pc_skin_get(u->prefs[i])->name;
             SIZE size = {0};
-            SelectObject(dc,fonts[SMALL]);
+            SelectObject(dc,face[SMALL]);
             GetTextExtentPoint32W(dc,name,(int)wcslen(name),&size);
             w = min(148,(size.cx+1)/2+3);
             skin_label(369-w,y-20,w,40,SMALL,active ? ink : look->secondary,name,DT_RIGHT);
@@ -450,10 +376,10 @@ static void shelf_view(const struct ui *u)
     char text[96];
     if (n) snprintf(text,sizeof text,"Cartridge %d of %d",u->cursor+1,n);
     else snprintf(text,sizeof text,"No cartridges");
-    heading(systems[u->section],text,CART);
+    heading(systems[u->section],text);
     if (!n) {
-        if (style == LIQUID_GLASS) lens(19,278,394,156,26,0);
-        symbol_at(216,312,CART,look->accent);
+        if (is_glass(style)) lens(19,278,394,156,26,0);
+        mobile_glyph(216,312,CART,look->accent);
         label(22,334,388,45,BODY,look->text,"This shelf is empty",DT_CENTER);
         snprintf(text,sizeof text,"Add games to roms/%s and refresh.",digamma_section_folder(u->section));
         label(20,380,392,36,SMALL,look->secondary,text,DT_CENTER);
@@ -464,7 +390,7 @@ static void shelf_view(const struct ui *u)
         int active = u->cursor == i, y = tile(u,i-u->first,rows,active);
         int loaded = !strcmp(u->loaded,u->games[i]);
         COLORREF ink = active ? look->on_focus : look->text;
-        symbol_at(49,y,loaded ? RESUME : CART,active ? ink : loaded ? look->accent : look->faint);
+        mobile_glyph(49,y,loaded ? RESUME : CART,active ? ink : loaded ? look->accent : look->faint);
         char title[DIGAMMA_ROM_NAME_MAX+1];
         snprintf(title,sizeof title,"%s",digamma_rom_basename(u->games[i]));
         char *suffix = strrchr(title,'.');
@@ -478,12 +404,9 @@ static void shelf_view(const struct ui *u)
 
 static void menu_view(const struct ui *u)
 {
-    if (style == LIQUID_GLASS) make_glass();
-    if (style == LIQUID_GLASS && glass) memcpy(pixels,glass->full,sizeof glass->full);
-    else if (style == VAPORWAVE) {
-        paint_sunset(pixels);
-        box(0,SKY_H*2,432,768-SKY_H*2,0,look->background);
-    } else box(0,0,432,768,0,look->background);
+    if (is_glass(style)) make_glass(style == LIQUID_GLASS_DARK);
+    if (is_glass(style) && glass) memcpy(pixels,glass->full,sizeof glass->full);
+    else box(0,0,432,768,0,look->background);
     if (u->page == HOME) home_view(u);
     else if (u->page == SETTINGS) settings_view(u);
     else shelf_view(u);
@@ -516,17 +439,28 @@ static void play_view(const struct ui *u, struct digamma_video v)
             }
         }
     }
+    if (u->pad_hint && !u->help) {
+        int unlocked = u->pad_shortcuts;
+        COLORREF accent = unlocked ? INK(0xffd38a) : INK(0x82f3d1);
+        round_box(22,673,388,74,20,INK(0x526076));
+        round_box(23,674,386,72,19,INK(0x101824));
+        mobile_glyph(54,710,PAD,accent);
+        label(81,683,314,25,BRAND,accent,
+              unlocked ? "Controller shortcuts on" : "Controller locked to game",DT_LEFT);
+        label(81,709,314,25,SMALL,INK(0xf4f7ff),
+              unlocked ? "R3 Back    L3 Help    L3 + R3 Lock" : "Press L3 + R3 to unlock shortcuts",DT_LEFT);
+    }
     if (!u->help) return;
     int section = digamma_rom_section(u->loaded);
     const char *name = section >= SYSTEMS ? "" : u->retro ? pc_retro_name(section) : builtins[section];
-    if (style == LIQUID_GLASS) {
-        make_glass();
+    if (is_glass(style)) {
+        make_glass(style == LIQUID_GLASS_DARK);
         lens(12,401,408,349,28,0);
     } else {
         round_box(12,401,408,349,22,look->line);
         round_box(13,402,406,347,21,look->background);
     }
-    symbol_at(43,430,PAUSE,look->accent);
+    mobile_glyph(43,430,PAUSE,look->accent);
     label(65,413,206,34,MONO,look->accent,"PAUSED",DT_LEFT);
     label(207,413,190,34,MONO,look->secondary,name,DT_RIGHT);
     label(32,445,369,37,BODY,look->text,digamma_rom_basename(u->loaded),DT_LEFT);
@@ -536,7 +470,7 @@ static void play_view(const struct ui *u, struct digamma_video v)
     cap(221,508,pad ? "D-pad" : "Arrows","Move");
     cap(31,546,pad ? "R1 / RB" : "Enter","Start");
     cap(221,546,pad ? "View" : "Shift",section == DIGAMMA_SECTION_GENESIS ? "Mode" : "Select");
-    cap(31,584,pad ? "RS" : "Backspace","Back");
+    cap(31,584,pad ? "R3" : "Backspace","Back");
     cap(221,584,pad ? "L2 / LT" : "M",u->prefs[MUTE] ? "Unmute" : "Mute");
     if (section == DIGAMMA_SECTION_GENESIS) {
         cap(31,622,pad ? "X" : "A","C");
@@ -546,14 +480,14 @@ static void play_view(const struct ui *u, struct digamma_video v)
             cap(31,622,pad ? "LB / RT" : "Q / W","L / R");
         if (section == DIGAMMA_SECTION_SNES) cap(221,622,pad ? "X / Y" : "A / S","X / Y");
     }
-    round_box(31,682,370,47,style == ANDROID ? 23 : 10,look->panel);
-    label(31,682,370,47,SMALL,look->accent,pad ? "Release LS to play" : "Release F1 to play",DT_CENTER);
+    round_box(31,682,370,47,10,look->panel);
+    label(31,682,370,47,SMALL,look->accent,pad ? "Release L3 to play" : "Release F1 to play",DT_CENTER);
 }
 
 const uint8_t *view_draw(const struct ui *u, struct digamma_video video)
 {
     style = u->prefs[MENU_STYLE] < MENU_STYLES ? u->prefs[MENU_STYLE] : IPHONE;
-    fonts = typefaces[style];
+    face = fonts[is_glass(style)];
     look = &palettes[style];
     if (u->page == PLAY) play_view(u, video);
     else menu_view(u);

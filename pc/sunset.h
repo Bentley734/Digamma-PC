@@ -1,17 +1,11 @@
-/* Original pixel-art masthead for the Windows menus. Colors here are BGRX
+/* Pixel art for the test cartridge preview. Colors here are BGRX
  * words, written directly into the top-down DIB. SPDX-License-Identifier: GPL-3.0-or-later */
 #pragma once
 
 enum { SKY_W = 216, SKY_H = 76 };
 static uint32_t skyline[SKY_H][SKY_W];
 
-static uint32_t mix(uint32_t a, uint32_t b, int t, int end)
-{
-    unsigned k = (unsigned)(t < 0 ? 0 : t > end ? end : t) * 256 / end;
-    uint32_t rb = ((a & 0xff00ff) * (256-k) + (b & 0xff00ff) * k) >> 8;
-    uint32_t g = ((a & 0x00ff00) * (256-k) + (b & 0x00ff00) * k) >> 8;
-    return (rb & 0xff00ff) | (g & 0xff00);
-}
+#include "mix.h"
 
 static void dot(int x, int y, uint32_t c)
 {
@@ -111,15 +105,5 @@ static void make_sunset(void)
         if (x > 170 && y >= shore + x%3) c = 0x0e1026;
         c = mix(0x101322,c,x-63,76);
         skyline[y][x] = mix(c,0x0e101b,y-53,SKY_H-54);
-    }
-}
-
-static void paint_sunset(uint8_t *frame)
-{
-    for (int y = 0; y < SKY_H; ++y) {
-        uint32_t *line = (uint32_t *)frame + 4*y*PC_WIDTH;
-        for (int x = 0; x < SKY_W; ++x)
-            for (int i = 0; i < 4; i++) line[x*4+i] = skyline[y][x];
-        for (int j = 1; j < 4; ++j) memcpy(line+j*PC_WIDTH, line, PC_WIDTH*4);
     }
 }
