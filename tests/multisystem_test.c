@@ -17,7 +17,8 @@ static void capture_audio(const int16_t *samples, size_t frames, unsigned rate, 
 
 int main(int argc, char **argv)
 {
-    assert(argc == 2);
+    assert(argc == 2 || argc == 3);
+    const char *saves = argc == 3 ? argv[2] : argv[1];
     static const struct {
         const char *name;
         enum digamma_system system;
@@ -44,7 +45,7 @@ int main(int argc, char **argv)
         enum digamma_system system = cartridges[i].system;
         assert(digamma_rom_system(cartridges[i].name) == system);
         assert(!digamma_rom_path(rom, argv[1], cartridges[i].name, ""));
-        assert(!digamma_rom_path(battery, argv[1], digamma_rom_basename(cartridges[i].name), ".sav"));
+        assert(!digamma_rom_path(battery, saves, digamma_rom_basename(cartridges[i].name), ".sav"));
         assert(digamma_load(system, rom, battery) == GB_CORE_LOAD_OK);
         assert(digamma_frame_seconds() > 0.015 && digamma_frame_seconds() < 0.021);
         audio_frames = 0;

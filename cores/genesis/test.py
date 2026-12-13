@@ -8,8 +8,6 @@ from pathlib import Path
 import struct
 import subprocess
 
-from build import sources
-
 
 ROOT = Path(__file__).resolve().parents[2]
 HERE = Path("cores/genesis")
@@ -74,6 +72,8 @@ def demo(audio=False):
 
 
 def main():
+    from build import sources
+
     options = argparse.ArgumentParser(description=__doc__)
     options.add_argument("--clang", type=Path, required=True)
     options.add_argument("--sdk", type=Path)

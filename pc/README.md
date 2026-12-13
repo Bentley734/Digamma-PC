@@ -1,0 +1,85 @@
+# Digamma for Windows
+
+Digamma runs on the 3D phone through VODKA's native mod loader. You can also run `Digamma.exe` on its own. Both use the same library and preferences. Close the desktop player before opening Digamma in VODKA. One player at a time can write to the library.
+
+## Play
+
+1. Put extracted cartridges in the folders under `%LOCALAPPDATA%\VODKA\mods\Digamma\roms`. For a portable VODKA installation use the equivalent path beside `vodka.exe`.
+2. Launch VODKA with native mods enabled. Open the phone in gameplay and select **Digamma**, or press **F11** with the phone open. Press **R** to refresh after adding games.
+3. Select a system, choose a cartridge and release the buttons. Hold **F1** for controls. **Backspace** returns to the library. **Resume game** continues the loaded cartridge. **Esc** closes the app.
+
+The Windows build targets VODKA 0.7.0 and game 1.0.2.1. It uses the [larp-phone-mod renderer](https://github.com/aaddrruuss/larp-phone-mod/tree/4406d43eea249800cb8f4a37fd61f701cab47ef3). No FruitBasket, VISE, ViceHook, WebView2, RetroArch application or external audio app is required for Digamma. If the icon is missing, check the VODKA mod list, reopen the phone, and check `digamma.log` beside `vodka.exe`. Unsupported game builds leave the phone integration off. Avoid running another mod that replaces the same phone screen.
+
+## Library
+
+| Folder | Extensions | Preferred Windows core | Built-in fallback |
+| --- | --- | --- | --- |
+| GB | .gb | SameBoy | binjgb |
+| GBC | .gbc | SameBoy | binjgb |
+| GBA | .gba | mGBA | mGBA |
+| NES | .nes | Mesen | FCEUmm |
+| SNES | .sfc, .smc | bsnes | LakeSnes |
+| Genesis | .md, .bin, .gen | Genesis Plus GX | ClownMDEmu |
+
+Flat collections directly under `roms` work too. Organized copies take precedence. The index holds 256 cartridges. The limit per file is 32 MiB. Use separate, uncompressed game files. For optional firmware use `system` beside the player.
+
+Under **Settings → Cores**, Preferred uses the matching Windows x64 libretro DLL in `cores`. If a DLL is absent Digamma uses its built-in equivalent. A failed load reports an error so you can correct it or explicitly select Built-in. Changing backends closes the loaded game. **Settings → Theme** selects Pocket Black, Atomic Purple or Plain. The original theme PNGs are sampled once at build time for the 864×1536 phone screen. The Fit and Integer settings affect gameplay only. Native video follows cartridge timing. The 30 FPS option limits display updates while emulation continues at cartridge speed.
+
+### Saves
+
+Save in the emulated game first. Digamma checks exposed battery RAM every five seconds, when you leave gameplay and on focus loss. Preferred cores use `saves/<filename>.srm` and an optional `.rtc`. Built-in cores retain Digamma's original `saves/<filename>.sav` format. The two sets are independent.
+
+bsnes manages its own `saves/<stem>.srm` file. Return to the library or close the phone app before quitting VODKA to flush it. Digamma restores the live session from memory after this flush. bsnes cannot report every filesystem error to the player. Avoid identical SNES stems. **Resume game** lasts only for the current session. Keep backups of important saves.
+
+### Controls
+
+| Action | Keyboard | XInput controller 1 |
+| --- | --- | --- |
+| Navigate or move | Arrows | D-pad or left stick |
+| Open item | Enter | A |
+| Previous or next page | Left / Right | D-pad left / right |
+| Refresh library | R | Y |
+| Back from menu | Backspace | B |
+| Back from gameplay | Backspace | Click right stick |
+| A / B | Z / X | A / B |
+| Start / Select or Mode | Enter / Shift | Menu / View |
+| GBA or SNES L / R | Q / W | LB / RB |
+| SNES X / Y | A / S | X / Y |
+| Genesis C | A | X |
+| Genesis X / Y / Z | Q / W / S | LB / RB / Y |
+| Hold for controls and pause | F1 | Click and hold left stick |
+| Toggle sound | M | Right trigger |
+| Close | Esc | Back from the main menu |
+
+Keyboard and XInput are supported. Native SDL and DualSense input are unverified. Windows audio goes to the default playback device. Set the optional `DIGAMMA_KEY` environment variable to a function key before starting VODKA to override F11. Avoid VODKA's existing shortcuts.
+
+## Install or update from source
+
+Use Python 3.10+ with Pillow, Git, LLVM-MinGW UCRT x64, and stable Rust for `x86_64-pc-windows-msvc` with Visual Studio C++ Build Tools. The tested compilers are LLVM-MinGW 20261202 and Rust 1.100.1. Extract LLVM-MinGW under `build/toolchain`, add its bin to PATH or supply `--llvm <directory>`.
+
+Run these commands from the repository root in PowerShell. The optional core downloader checks SHA-256 against the tested DLLs. If the nightlies rotate, use `--archives <folder>` with the matching ZIPs.
+
+```powershell
+python pc/fetch_cores.py
+python build_pc.py
+python build_pc.py --test
+python -m pc.vodka.build --test
+.\pc\install.ps1 -WhatIf
+.\pc\install.ps1
+```
+
+The full build fetches the pinned GPL renderer and its locked Cargo dependencies. For just the desktop player run `python build_pc.py --desktop` without Rust. Build outputs are `build/pc/Digamma.dll` and `build/pc/Digamma/`. Install those two items only. For a custom installation pass `-Destination 'D:\VODKA\mods'`. The installer refuses differing files unless you pass `-Update`, which backs up replaced files. It never copies ROMs, saves or preferences. To disable the mod, close the game and disable Digamma in VODKA's Mods tab. Keep the Digamma subfolder for its library and desktop player.
+
+### Verification
+
+The player suite generates original test cartridges under `build/pc/tests/roms` and checks the library, menus, installed cores, input, pixels, audio, preferences and saves with isolated data. Captured PNG frames are under `build/pc/tests`. The renderer tests work without launching the game. For local compatibility checks, set the following variables before the renderer test. Use the Agility setting only with a compatible 1.620 runtime.
+
+```powershell
+$env:LARP_EXE = "$env:LOCALAPPDATA\VODKA\vodka.exe"
+$env:DIGAMMA_TEST_IMAGE = "$env:APPDATA\app.skuza.vodka\cache\images\larp-image-b99f876b74d4a77f.dll"
+$env:DIGAMMA_TEST_AGILITY = "$env:LOCALAPPDATA\VODKA\D3D12"
+$env:DIGAMMA_TEST_GPU = "1"
+python -m pc.vodka.build --test
+```
+
+The tests check the native player and Direct3D texture, including the enhanced barrier path on supported devices. They do not exercise gameplay in VODKA. For a live check, open the tile, start a game, verify that input stays on the phone, hide it, reopen it and confirm that audio and gameplay resume. Verify a battery save after a restart.

@@ -1,34 +1,38 @@
-# Digamma
+# Digamma PC
 
-Digamma runs Game Boy, Game Boy Color, Game Boy Advance, NES, Super Nintendo, and Genesis cartridges on the GTA VI phone. It uses the live picture and DualSense APIs in [official FruitBasket](https://github.com/hadobedo/FruitBasket) 0.2.5 or later.
+Play Game Boy, Game Boy Color, Game Boy Advance, NES, Super Nintendo and Genesis cartridges on the GTA VI phone or in a standalone Windows player. Both share your library, saves and settings. No FruitBasket or RetroArch installation is required.
 
-## Install
+**[Download v0.1.0 for Windows x64](https://github.com/Bentley734/Digamma-PC/releases/download/v0.1.0/Digamma-PC-v0.1.0-win64.zip)** · [Controls](pc/README.md#controls) · [Build from source](pc/README.md#install-or-update-from-source) · [PS5 guide](PS5.md)
 
-1. Close GTA VI. Run the release's `install-digamma.elf` with your PS5 ELF loader. For a manual install, build from source and use Cyberduck to copy `app.elf`, `app.json`, and `icon.bc7` from `build/ps5/` to `/data/fruitbasket/apps/digamma/`. Keep any ROMs, saves, and settings already there.
-2. Load official FruitBasket 0.2.5 or later and start GTA VI. Open Digamma, pick a system and a cartridge, then release the controller buttons once on the Play page.
-3. Hold **L1** for controls. While holding it, press **R1** to toggle game audio. Circle returns to the page that opened the game. Choose **Resume Game** on the start screen to continue the loaded cartridge.
+<p align="center">
+  <img src="docs/library.png" width="31%" alt="Digamma cartridge library">
+  <img src="docs/settings.png" width="31%" alt="Theme, video and sound settings">
+  <img src="docs/gameplay.png" width="31%" alt="Atomic Purple with an original video test scene">
+</p>
 
-The app recognizes organized ROMs under `roms/GB/`, `roms/GBC/`, `roms/GBA/`, `roms/NES/`, `roms/SNES/`, and `roms/Genesis/`, and also recognizes older flat libraries in `roms/`. Battery saves remain in `saves/`. Open **Settings** from the cartridge library to change the theme, scaling, video sampling, button mapping, or game audio. The emulators run at the cartridge rate and send pictures at up to 30 FPS.
+The Atomic Purple preview uses an original 160×144 test scene. No games are included.
 
-## FruityMusic audio
+## Play in VODKA
 
-This mode uses stock [FruityMusic 0.2.3](https://github.com/hadobedo/FruityMusic/releases/tag/v0.2.3) to play a live track from Digamma. FruityMusic handles its regular TV and DualSense output settings. Both apps run on official FruitBasket 0.2.5 or later.
+The phone mod targets **VODKA 0.7.0** and **GTA VI 1.0.2.1**.
 
-1. In Digamma, open **Settings** and choose **Output · FruityMusic** and **Game audio · On**.
-2. With Cyberduck, copy the [`setup/jellyfin.txt` template](setup/jellyfin.txt) into `/data/fruitymusic/`. FruityMusic has one Jellyfin source slot. If you already use it, back up your existing `jellyfin.txt` before using the template and restore it when you want to use your Jellyfin library again.
-3. In FruityMusic, enable **Jellyfin** under **Library → Music sources**. Return to Library, choose **Refresh library**, and play **Digamma Live** under Songs.
-4. In FruityMusic **Settings**, choose **On foot → Controller**, **TV**, or **TV + Controller**. Use **In a vehicle** to set the corresponding route while driving. Return to Digamma and start or resume your cartridge.
+1. Close the game. Extract the ZIP into the folder containing `vodka.exe`. You should see `mods\Digamma.dll` and `mods\Digamma\`.
+2. Add your own uncompressed ROMs to the matching folders under `mods\Digamma\roms\`. The ZIP includes emulators for all six systems. Games and firmware are separate.
+3. Start VODKA with native mods enabled. Open the in-game phone and select **Digamma** or press **F11** while the phone is open.
+4. Pick a system and a cartridge, then release the buttons to play. Hold **F1** for controls, press **Backspace** to return to the library, or press **R** in the library to refresh it.
 
-The stream runs only on the PS5's loopback interface. When gameplay is paused, muted, or the phone is hidden, the stream plays silence so FruityMusic can stay on the same track. Select a different track in FruityMusic to go back to your music.
+## Play on the desktop
 
-## PS5 audio mode
+Extract the ZIP to a writable folder and run `mods\Digamma\Digamma.exe`. You can use a keyboard or an XInput controller. If you already installed the VODKA mod, use the same copy and close the desktop player before opening Digamma in the game.
 
-**Output · PS5** tries the PS5's background music output and uses the main port if the background port rejects playback. If the Plexify rewrite accepts the local audio handoff and reports that it can play audio, Plexify can play the emulator audio while it holds your place in the music. Muting Digamma or putting the phone away releases playback.
+## Optional emulator cores
 
-On the tested PS5, AudioOut accepted nonzero PCM with zero output errors while GTA VI was running, but the direct routes were silent. `/data/fruitbasket/apps/digamma/digamma.log` records the selected route, AudioOut return codes, PCM frame counts, and peak sample level.
+To install SameBoy, mGBA, Mesen, bsnes and Genesis Plus GX, run this command in PowerShell from the folder where you extracted the ZIP. The downloader requires Python 3.10+ and verifies each DLL against the tested build.
 
-## Source
+```powershell
+python .\mods\Digamma\fetch_cores.py --dest .\mods\Digamma\cores
+```
 
-Install Python 3 and Pillow. Run `build_ps5.py` with `--sdk`, `--llvm`, and `--fruitbasket` pointing to the PS5 Payload SDK, the LLVM bin directory, and the official FruitBasket source (0.2.5 or later). The build writes the standard FruitBasket installer and manual-install files to `build/ps5/`.
+**Settings → Cores → Preferred** uses the downloaded core when available. Built-in and preferred cores keep separate saves. See the [Windows guide](pc/README.md#saves) before switching.
 
-The emulator adapters are based on binjgb, mGBA, FCEUmm, LakeSnes and ClownMDEmu. Their original notices and revisions are in `vendor/` and `cores/`. The BC7 encoder is adapted from FruityFish.
+Digamma PC builds on [Digamma for PS5](https://github.com/Bentley734/Digamma) and [larp-phone-mod](https://github.com/aaddrruuss/larp-phone-mod). See the [license](LICENSE) and [third-party notices](pc/NOTICE.txt).
