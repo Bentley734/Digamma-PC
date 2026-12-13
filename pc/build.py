@@ -62,7 +62,9 @@ def player(builder, test=False):
             shutil.copytree(DATA / "cores", tmp / "cores")
             exe = builder.link(tmp / "player_test.exe", [builder.compile("pc/player_test.c"), *parts], libs)
             subprocess.run([exe, out], cwd=ROOT, check=True, timeout=60)
-        for name in ("home", "library", "settings", "help", "pocket-black", "atomic-purple",
+        menus = [f"{style}-{screen}" for style in ("iphone", "android", "glass", "vaporwave")
+                 for screen in ("home", "settings", "shelf", "resume", "pause")]
+        for name in (*menus, "home", "library", "settings", "help", "pocket-black", "atomic-purple",
                      "resume", "shelf", "empty", "cores", "purple", "pad-help", "notice", "theme-preview"):
             frame = (out / (name + ".bgra")).read_bytes()
             if name in ("pocket-black", "atomic-purple"):

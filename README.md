@@ -2,15 +2,15 @@
 
 Play Game Boy, Game Boy Color, Game Boy Advance, NES, Super Nintendo and Genesis cartridges on the GTA VI phone or in a standalone Windows player. Both share your library, saves and settings. No FruitBasket or RetroArch installation is required.
 
-**[Download v0.1.1 for Windows x64](https://github.com/Bentley734/Digamma-PC/releases/download/v0.1.1/Digamma-PC-v0.1.1-win64.zip)** · [Controls](pc/README.md#controls) · [Build from source](pc/README.md#install-or-update-from-source) · [PS5 guide](PS5.md)
+**[Download v0.2.0 for Windows x64](https://github.com/Bentley734/Digamma-PC/releases/download/v0.2.0/Digamma-PC-v0.2.0-win64.zip)** · [Controls](pc/README.md#controls) · [Build from source](pc/README.md#install-or-update-from-source) · [PS5 guide](PS5.md)
 
-<p align="center">
-  <img src="docs/library.png" width="31%" alt="Digamma cartridge library">
-  <img src="docs/settings.png" width="31%" alt="Theme, video and sound settings">
-  <img src="docs/gameplay.png" width="31%" alt="Atomic Purple with an original video test scene">
-</p>
+| iPhone | Android | Liquid Glass | Vaporwave |
+| :---: | :---: | :---: | :---: |
+| ![Light grouped library](docs/library.png) | ![Dark Material-style library](docs/android.png) | ![Glass library](docs/liquid-glass.png) | ![Pixel-art library](docs/vaporwave.png) |
 
-The Atomic Purple preview uses an original 160×144 test scene. No games are included.
+Open **Settings → Menu style** to switch between the four looks. Use the D-pad or arrow keys to preview each one. Your choice saves automatically. The default is iPhone.
+
+Use **Settings → Game skin** to choose Pocket Black, Atomic Purple or Plain independently. [View the style picker](docs/settings.png) or [preview Atomic Purple](docs/gameplay.png) with an original test scene. No games are included.
 
 ## Play in VODKA
 

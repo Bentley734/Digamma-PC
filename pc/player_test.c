@@ -70,6 +70,50 @@ static void press(unsigned keys)
     CHECK(step(keys) == 1);
 }
 
+static void check_menu_preferences(void)
+{
+    /* Use the scratch settings path initialized by the preceding player run. */
+    static const uint8_t legacy[] = {2, 1, 1, 1, 1, 1};
+    CHECK(!digamma_replace_save(settings, legacy, sizeof legacy));
+    CHECK(init() && lock != INVALID_HANDLE_VALUE);
+    CHECK(!memcmp(ui.prefs, legacy, sizeof legacy) && ui.prefs[MENU_STYLE] == IPHONE);
+    uint8_t original[sizeof legacy] = {0};
+    CHECK(!digamma_read_save(settings, original, sizeof original));
+    CHECK(!memcmp(original, legacy, sizeof legacy));
+
+    CHECK(step(0) == 1);
+    press(DIGAMMA_UP);
+    press(CONFIRM);
+    CHECK(ui.page == SETTINGS);
+    static const int order[] = {MENU_STYLE, THEME, SCALING, VIDEO, SWAP, MUTE, BACKEND};
+    for (int i = 0; i < OPTIONS; ++i) {
+        CHECK(ui.cursor == order[i] && (int)option_at_row(i) == order[i]);
+        press(DIGAMMA_DOWN);
+    }
+    CHECK(ui.cursor == MENU_STYLE);
+    press(CONFIRM);
+    CHECK(ui.prefs[MENU_STYLE] == ANDROID);
+    press(DIGAMMA_RIGHT);
+    CHECK(ui.prefs[MENU_STYLE] == LIQUID_GLASS);
+    press(DIGAMMA_RIGHT);
+    CHECK(ui.prefs[MENU_STYLE] == VAPORWAVE);
+    press(DIGAMMA_RIGHT);
+    CHECK(ui.prefs[MENU_STYLE] == IPHONE);
+    press(DIGAMMA_LEFT);
+    CHECK(ui.prefs[MENU_STYLE] == VAPORWAVE && !memcmp(ui.prefs, legacy, sizeof legacy));
+    digamma_shutdown();
+
+    CHECK(init() && lock != INVALID_HANDLE_VALUE);
+    CHECK(ui.prefs[MENU_STYLE] == VAPORWAVE && !memcmp(ui.prefs, legacy, sizeof legacy));
+    CHECK(step(0) == 1);
+    press(DIGAMMA_UP);
+    press(CONFIRM);
+    press(DIGAMMA_DOWN);
+    press(DIGAMMA_RIGHT);
+    CHECK(ui.prefs[THEME] == 0 && ui.prefs[MENU_STYLE] == VAPORWAVE);
+    digamma_shutdown();
+}
+
 /* Read the GBA guest's backdrop after the full controller-to-core path.
  * Return an RGB bit mask from the middle of the phone's BGRX display. */
 static unsigned gba_color(XINPUT_GAMEPAD p)
@@ -109,6 +153,25 @@ static void snapshot(const char *directory, const char *name)
     FILE *file = fopen(path, "wb");
     CHECK(file && fwrite(image, PC_WIDTH * PC_HEIGHT * 4, 1, file) == 1);
     CHECK(!fclose(file));
+}
+
+/* Capture equivalent screens with short and long labels in every style. */
+static void style_snapshots(const char *directory, struct ui mock, const char *name)
+{
+    static const char *styles[] = {"iphone","android","glass","vaporwave"};
+    uint32_t previous_hash = 0;
+    for (int i = 0; i < MENU_STYLES; ++i) {
+        mock.prefs[MENU_STYLE] = i;
+        image = view_draw(&mock, (struct digamma_video){0});
+        uint32_t hash = 0;
+        for (int j = 0; j < PC_WIDTH * PC_HEIGHT; j += 127)
+            hash = hash * 16777619u ^ image[4*j];
+        CHECK(hash && hash != previous_hash);
+        previous_hash = hash;
+        char file[64];
+        snprintf(file,sizeof file,"%s-%s",styles[i],name);
+        snapshot(directory,file);
+    }
 }
 
 /* An original, ROM-free 160x144 scene for checking pixel scaling and RGB order. */
@@ -156,6 +219,12 @@ static void mock_views(const char *directory)
         .loaded = "SNES/Juniper Vale and the Clockwork Observatory (Moonrise Edition).sfc"
     };
     struct digamma_video blank = {0};
+    style_snapshots(directory, mock, "resume");
+    struct ui menu = {.page = HOME, .cursor = 2, .counts = {7,12,24,5,18,9}};
+    style_snapshots(directory, menu, "home");
+    menu.page = SETTINGS;
+    menu.cursor = MENU_STYLE;
+    style_snapshots(directory, menu, "settings");
     image = view_draw(&mock, blank);
     snapshot(directory, "resume");
 
@@ -168,6 +237,7 @@ static void mock_views(const char *directory)
         mock.loaded, "SNES/Kitepost Express.sfc", "SNES/Lunar Orchard.sfc", "SNES/Mango Skies.sfc"
     };
     memcpy(mock.games + mock.first, shelf, sizeof shelf);
+    style_snapshots(directory, mock, "shelf");
     image = view_draw(&mock, blank);
     snapshot(directory, "shelf");
 
@@ -186,6 +256,7 @@ static void mock_views(const char *directory)
     mock.page = PLAY;
     mock.pad = mock.help = 1;
     strcpy(mock.loaded, "Genesis/Copper Comet Rally - Midnight at the Mercury Speedway.md");
+    style_snapshots(directory, mock, "pause");
     /* Synthetic color bars in the Genesis display area. */
     static const uint8_t bars[][4] = {
         {36, 35, 69, 255}, {86, 61, 132, 255}, {176, 87, 160, 255},
@@ -236,10 +307,13 @@ int main(int argc, char **argv)
     CHECK(ui.cursor == SYSTEMS - 1);
     press(DIGAMMA_DOWN);
     press(CONFIRM);
+    CHECK(ui.page == SETTINGS && ui.cursor == MENU_STYLE && ui.prefs[MENU_STYLE] == IPHONE);
+    press(DIGAMMA_DOWN);
     CHECK(ui.page == SETTINGS && ui.cursor == THEME);
     snapshot(argv[1], "settings");
 
     /* Fix the backend for reproducible frames, even without optional DLLs. */
+    press(DIGAMMA_UP);
     press(DIGAMMA_UP);
     press(CONFIRM);
     press(DIGAMMA_UP);
@@ -281,6 +355,7 @@ int main(int argc, char **argv)
     CHECK(ui.cursor == SYSTEMS + 1);
     press(DIGAMMA_UP);
     press(CONFIRM);
+    press(DIGAMMA_DOWN);
     press(DIGAMMA_RIGHT);
     CHECK(ui.prefs[THEME] == 1);
     press(BACK);
@@ -312,6 +387,7 @@ int main(int argc, char **argv)
     digamma_shutdown();
     check_gba_controls(1);
     check_gba_controls(0);
+    check_menu_preferences();
     puts("Player menus, release gates, themes, gameplay, suspend, saves and resume passed.");
     return 0;
 }

@@ -25,7 +25,7 @@ static HANDLE lock;
 static int initialized, visible, armed, dirty, audio, previous_page;
 static unsigned previous, edges;
 static double next_frame, next_save, next_video, repeat;
-static const uint8_t choices[OPTIONS] = {3, 2, 2, 2, 2, 2};
+static const uint8_t choices[OPTIONS] = {3, 2, 2, 2, 2, 2, MENU_STYLES};
 
 static void notice(const char *message)
 {
@@ -81,8 +81,12 @@ static int init(void)
     if (lock == INVALID_HANDLE_VALUE) {
         notice("Close the other Digamma player and check the saves folder.");
     } else {
-        uint8_t data[OPTIONS] = {0};
-        if (!digamma_read_save(settings, data, sizeof data))
+        uint8_t data[OPTIONS] = {[MENU_STYLE] = IPHONE};
+        int status = digamma_read_save(settings, data, sizeof data);
+        /* Six-byte profiles have no menu style. Upgrade on the next edit. */
+        if (status == GB_CORE_LOAD_SAVE_FORMAT)
+            status = digamma_read_save(settings, data, MENU_STYLE);
+        if (!status)
             for (int i = 0; i < OPTIONS; ++i) if (data[i] < choices[i]) ui.prefs[i] = data[i];
         scan();
     }
@@ -235,7 +239,7 @@ static int menu(unsigned pressed, double now)
         if (ui.page == HOME && ui.cursor < SYSTEMS) open_shelf(ui.cursor);
         else if (ui.page == HOME && ui.cursor == SYSTEMS) {
             ui.page = SETTINGS;
-            ui.cursor = 0;
+            ui.cursor = option_at_row(0);
         } else if (ui.page == HOME || load(ui.games[ui.cursor])) {
             previous_page = ui.page;
             ui.page = PLAY;

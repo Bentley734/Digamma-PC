@@ -140,7 +140,8 @@ mod tests {
         assert_eq!(unsafe { player(1, &mut p) }, 1);
         assert!(!p.is_null());
         let bytes = unsafe { std::slice::from_raw_parts(p, (WIDTH * HEIGHT * 4) as usize) };
-        assert!(bytes.chunks_exact(4).any(|px| px[1] == 252 && px[2] == 200));
+        // The default iPhone-style library has a blue selected row, in BGRX.
+        assert!(bytes.chunks_exact(4).filter(|px| px[..3] == [237, 116, 0]).count() > 10000);
         assert!(update(player, false));
         assert!(update(player, true));
         assert!(update(player, false));

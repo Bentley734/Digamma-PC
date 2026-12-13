@@ -23,7 +23,20 @@ The Windows build targets VODKA 0.7.0 and game 1.0.2.1. It uses the [larp-phone-
 
 Flat collections directly under `roms` work too. Organized copies take precedence. The index holds 256 cartridges. The limit per file is 32 MiB. Use separate, uncompressed game files. For optional firmware use `system` beside the player.
 
-Under **Settings → Cores**, Preferred uses the matching Windows x64 libretro DLL in `cores`. If a DLL is absent Digamma uses its built-in equivalent. A failed load reports an error so you can correct it or explicitly select Built-in. Changing backends closes the loaded game. **Settings → Theme** selects Pocket Black, Atomic Purple or Plain. The original theme PNGs are sampled once at build time for the 864×1536 phone screen. The Fit and Integer settings affect gameplay only. Native video follows cartridge timing. The 30 FPS option limits display updates while emulation continues at cartridge speed.
+Under **Settings → Cores**, Preferred uses the matching Windows x64 libretro DLL in `cores`. If a DLL is absent Digamma uses its built-in equivalent. A failed load reports an error so you can correct it or explicitly select Built-in. Changing backends closes the loaded game.
+
+### Appearance
+
+Open **Settings → Menu style** and press left or right on the D-pad or keyboard to preview each style. You can also press **A** or **Enter** to cycle forward. Changes save automatically and apply to the library, settings, game lists and pause screen in both players.
+
+| Menu style | Appearance |
+| --- | --- |
+| iPhone | Light grouped lists, colorful icons and a blue selection. This is the default. |
+| Android | Dark surfaces, round icons and mint highlights |
+| Liquid Glass | Translucent controls with curved highlights over a blue and teal background |
+| Vaporwave | The original sunset, pixel art and lime highlights |
+
+**Settings → Game skin** independently selects Pocket Black, Atomic Purple or Plain. The original theme PNGs are sampled once at build time for the 864×1536 phone screen. The Fit and Integer settings affect gameplay only. Native video follows cartridge timing. The 30 FPS option limits display updates while emulation continues at cartridge speed.
 
 ### Saves
 

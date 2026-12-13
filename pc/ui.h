@@ -5,8 +5,16 @@
 #include "player.h"
 
 enum screen { HOME, LIBRARY, SETTINGS, PLAY };
-enum option { THEME, SCALING, VIDEO, SWAP, MUTE, BACKEND, OPTIONS };
+/* Option IDs are byte offsets in preferences.bin. Append new settings. */
+enum option { THEME, SCALING, VIDEO, SWAP, MUTE, BACKEND, MENU_STYLE, OPTIONS };
+enum menu_style { IPHONE, ANDROID, LIQUID_GLASS, VAPORWAVE, MENU_STYLES };
 enum { ROWS = 7, SYSTEMS = DIGAMMA_SECTION_COUNT };
+
+/* Display the cyclic list starting at Menu Style without changing saved IDs. */
+static inline enum option option_at_row(int row)
+{
+    return (enum option)((MENU_STYLE + row) % OPTIONS);
+}
 
 struct ui {
     enum screen page;
