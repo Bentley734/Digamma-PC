@@ -35,6 +35,8 @@ Open **Settings → Menu style** and press left or right on the D-pad or keyboar
 | iPhone Dark | Black background, charcoal groups, colorful icons and blue selection |
 | Liquid Glass | Translucent controls with curved highlights over a blue and teal background |
 | Liquid Glass Dark | Midnight background, violet and cyan reflections and a pale lavender selection |
+| Golden Hour | Blue, lavender and gold sky with palm silhouettes, cream panels and a plum selection |
+| Vice Pink | Magenta and pink sky with palm silhouettes, deep purple panels and a blush selection |
 
 In **Settings → Game skin**, press left or right to cycle through the skins. The center preview shows your selection. It saves automatically across both players and all six systems, independently of the menu style. The original translucent skin is now named Atomic Pink. It keeps its saved slot. Atomic Purple is a separate PNG.
 
@@ -60,27 +62,25 @@ bsnes manages its own `saves/<stem>.srm` file. Return to the library or close th
 
 ### Controls
 
-**Each game starts with the controller locked to the emulator.** B stays in the game. Click both sticks together **(L3 + R3)** and release both to turn on Digamma shortcuts. Then tap R3 to go back, hold L3 for controls or press LT to toggle sound. Click both sticks again to lock the controller. A brief message shows the mode. Keyboard shortcuts are always available.
+**Each game starts with the controller locked to the emulator.** Use the two center buttons for Start and Select. B stays in the game. Click both sticks together **(L3 + R3)** and release both to restore the shortcut profile. Click both sticks again to lock. Release any held shoulder buttons before using their new assignments. Keyboard shortcuts and the optional A/B swap work in both profiles.
 
-| Action | Keyboard | XInput controller 1 |
-| --- | --- | --- |
-| Navigate or move | Arrows | D-pad only |
-| Open item | Enter | A |
-| Previous or next page | Left / Right | D-pad left / right |
-| Refresh library or skins in Settings | R | Y |
-| Back one menu level | Backspace | B |
-| Toggle controller shortcuts in a game | — | L3 + R3 |
-| Back from gameplay | Backspace | Tap R3 with shortcuts on |
-| A / B | Z / X | A / B |
-| Start | Enter | R1 (RB) or Menu |
-| Select or Mode | Shift | View |
-| GBA or SNES L / R | Q / W | L1 (LB) / R2 (RT) |
-| SNES X / Y | A / S | X / Y |
-| Genesis C | A | X |
-| Genesis X / Y / Z | Q / W / S | LB / RT / Y |
-| Hold for controls and pause | F1 | Hold L3 with shortcuts on |
-| Toggle sound | M | L2 (LT) with shortcuts on |
-| Close | Esc | Back from the main menu |
+| Action | Keyboard | Locked | Shortcuts on |
+| --- | --- | --- | --- |
+| Move | Arrows | D-pad | D-pad |
+| A / B | Z / X | A / B | A / B |
+| Start | Enter | Start / Menu | Start / Menu or RB |
+| Select or Genesis Mode | Shift | Select / View | Select / View |
+| GBA or SNES L / R | Q / W | LB / RB | LB / RT |
+| SNES X / Y | A / S | X / Y | X / Y |
+| Genesis C | A | RB | X |
+| Genesis X / Y / Z | Q / W / S | X / Y / LB | LB / RT / Y |
+| Switch controller profile | — | L3 + R3 | L3 + R3 |
+| Back from gameplay | Backspace | — | Tap R3 |
+| Pause and show controls | Hold F1 | — | Hold L3 |
+| Toggle sound | M | — | LT |
+| Close | Esc | — | — |
+
+In menus, use the D-pad or arrows to navigate and change pages. **A** or **Enter** opens an item. **Y** or **R** refreshes the library or skins. **B** or **Backspace** goes back one level and closes Digamma from the main menu.
 
 Both the phone and the desktop player ignore analog stick movement. PlayStation button names assume a controller mapped to XInput. Native SDL and DualSense input are unverified. Windows audio goes to the default playback device. Set the optional `DIGAMMA_KEY` environment variable to a function key before starting VODKA to override F11. Avoid VODKA's existing shortcuts.
 

@@ -14,8 +14,8 @@ static uint32_t tint(uint32_t c, uint32_t color, float amount)
 
 /* Antialiased corners and a vertical gradient, in logical phone coordinates.
  * A zero top or bottom radius allows several rows to form a single group. */
-static void surface(int x, int y, int w, int h, int top, int bottom,
-                    COLORREF first, COLORREF last)
+static void blend_surface(int x, int y, int w, int h, int top, int bottom,
+                          COLORREF first, COLORREF last, int alpha)
 {
     GdiFlush();
     for (int j = 0; j < 2*h; ++j) {
@@ -25,11 +25,21 @@ static void surface(int x, int y, int w, int h, int top, int bottom,
         float dy = radius - (min(j,2*h-1-j)+0.5f);
         float inset = dy > 0 ? radius - sqrtf(radius*radius - dy*dy) : 0;
         int left = (int)inset, right = 2*w-left-1;
-        float coverage = 1-(inset-left);
+        float coverage = (1-(inset-left))*(alpha/256.0f);
         row[left] = tint(row[left],c,coverage);
         row[right] = tint(row[right],c,coverage);
-        for (int i = left+1; i < right; i++) row[i] = c;
+        if (alpha == 256) {
+            for (int i = left+1; i < right; i++) row[i] = c;
+        } else {
+            for (int i = left+1; i < right; i++) row[i] = mix(row[i],c,alpha,256);
+        }
     }
+}
+
+static void surface(int x, int y, int w, int h, int top, int bottom,
+                    COLORREF first, COLORREF last)
+{
+    blend_surface(x,y,w,h,top,bottom,first,last,256);
 }
 
 static void round_box(int x, int y, int w, int h, int r, COLORREF color)

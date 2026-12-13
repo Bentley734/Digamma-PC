@@ -97,8 +97,9 @@ def player(builder, test=False):
             shutil.copyfile(ROOT / "assets/rayquaza-sp.png", tmp / "incoming/Surprise.PNG")
             exe = builder.link(tmp / "player_test.exe", [builder.compile("pc/player_test.c"), *parts], libs)
             subprocess.run([exe, out], cwd=ROOT, check=True, timeout=60)
-        menus = [f"{style}-{screen}" for style in ("iphone", "iphone-dark", "glass", "glass-dark")
-                 for screen in ("home", "settings", "shelf", "resume", "pause")]
+        menus = [f"{style}-{screen}" for style in ("iphone", "iphone-dark", "glass", "glass-dark",
+                                                  "golden-hour", "vice-pink")
+                 for screen in ("home", "settings", "shelf", "resume", "pause", "empty", "skins")]
         panels = [name for name in SKINS if name]
         pickers = [f"picker-{name}" for name in SKINS[3:]]
         drops = [f"custom-{i}" for i in range(9)] + [

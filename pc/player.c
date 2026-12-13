@@ -17,7 +17,9 @@
 enum {
     CONFIRM = 1 << 16, BACK = 1 << 17, REFRESH = 1 << 18, HELP = 1 << 19,
     TOGGLE_AUDIO = 1 << 20, EXIT_APP = 1 << 21,
-    PAD_L3 = 1 << 22, PAD_R3 = 1 << 23, PAD_LT = 1 << 24
+    PAD_L3 = 1 << 22, PAD_R3 = 1 << 23, PAD_LT = 1 << 24,
+    PAD_X = 1 << 25, PAD_Y = 1 << 26, PAD_LB = 1 << 27, PAD_RB = 1 << 28, PAD_RT = 1 << 29,
+    PAD_PROFILE = PAD_X | PAD_Y | PAD_LB | PAD_RB | PAD_RT
 };
 
 static struct ui ui;
@@ -28,7 +30,8 @@ static HANDLE lock;
 static int initialized, visible, armed, dirty, audio, previous_page;
 static unsigned previous, edges;
 static double next_frame, next_save, next_video, repeat;
-static int pad_chord, pad_back_pending;
+static int pad_chord, pad_back_pending, genesis_pad;
+static unsigned pad_wait_release;
 static double hint_until;
 static const uint8_t choices[OPTIONS] = {SKIN_COUNT, 2, 2, 2, 2, 2, MENU_STYLES};
 static double next_skin_scan;
@@ -195,6 +198,9 @@ static void focus_play(double now)
 {
     armed = ui.help = edges = 0;
     ui.pad_shortcuts = pad_chord = pad_back_pending = 0;
+    pad_wait_release = 0;
+    /* Resume can follow browsing a different system's shelf. */
+    genesis_pad = digamma_rom_section(ui.loaded) == DIGAMMA_SECTION_GENESIS;
     ui.pad_hint = ui.pad;
     hint_until = ui.pad ? now + 3.0 : 0;
     next_frame = next_video = now;
@@ -297,12 +303,38 @@ static int menu(unsigned pressed, double now)
     return 0;
 }
 
+/* Resolve physical buttons only after handling the shortcut chord. Keyboard
+ * bindings and Start / Select arrive as cartridge bits in either profile. */
+static unsigned cartridge_input(unsigned keys, int shortcuts, int genesis)
+{
+    unsigned input = keys & 0xffff;
+    if (genesis && !shortcuts) {
+        /* Keep the four matching letters and put C and Z on the bumpers. */
+        if (keys & PAD_X)  input |= FB_DIGAMMA_L2;
+        if (keys & PAD_Y)  input |= FB_DIGAMMA_R2;
+        if (keys & PAD_RB) input |= FB_DIGAMMA_TRIANGLE;
+        if (keys & PAD_LB) input |= FB_DIGAMMA_L3;
+    } else {
+        if (keys & PAD_X)  input |= FB_DIGAMMA_TRIANGLE;
+        if (keys & PAD_Y)  input |= FB_DIGAMMA_L3;
+        if (keys & PAD_LB) input |= FB_DIGAMMA_L2;
+        if (keys & PAD_RB) input |= shortcuts ? DIGAMMA_START : FB_DIGAMMA_R2;
+        if (shortcuts && (keys & PAD_RT)) input |= FB_DIGAMMA_R2;
+    }
+    return input;
+}
+
 static void play(double now, unsigned keys, unsigned pressed)
 {
     /* Keep physical stick clicks distinct from keyboard shortcuts. Both
      * clicks must be released before either can act on its own again. */
     unsigned sticks = keys & (PAD_L3 | PAD_R3);
+    pad_wait_release &= keys;
     if (sticks == (PAD_L3 | PAD_R3) && !pad_chord) {
+        /* A held R must not turn into Start when the profile changes. */
+        unsigned changed = genesis_pad ? PAD_PROFILE : PAD_RB | PAD_RT;
+        pad_wait_release = keys & changed;
+        edges &= ~changed;
         pad_chord = 1;
         pad_back_pending = 0;
         ui.pad_shortcuts = !ui.pad_shortcuts;
@@ -348,10 +380,10 @@ static void play(double now, unsigned keys, unsigned pressed)
         next_frame = next_video = now;
     }
     if (ui.help) return;
-    edges |= pressed & 0xffff;
+    edges |= pressed & (0xffff | PAD_PROFILE) & ~pad_wait_release;
     if (now - next_frame > 0.15) next_frame = now;
     if (now >= next_frame) {
-        unsigned input = (keys & 0xffff) | edges;
+        unsigned input = cartridge_input((keys | edges) & ~pad_wait_release, ui.pad_shortcuts, genesis_pad);
         if (ui.prefs[SWAP]) {
             unsigned a = input & DIGAMMA_A, b = input & DIGAMMA_B;
             input = (input & ~(DIGAMMA_A | DIGAMMA_B)) | (a ? DIGAMMA_B : 0) | (b ? DIGAMMA_A : 0);
@@ -384,14 +416,15 @@ static unsigned gamepad_input(const XINPUT_GAMEPAD *p, enum screen page)
     if (b & XINPUT_GAMEPAD_DPAD_RIGHT) pad |= DIGAMMA_RIGHT;
     if (b & XINPUT_GAMEPAD_A) pad |= page == PLAY ? DIGAMMA_A : DIGAMMA_A | CONFIRM;
     if (b & XINPUT_GAMEPAD_B) pad |= page == PLAY ? DIGAMMA_B : BACK;
-    if (b & XINPUT_GAMEPAD_X) pad |= FB_DIGAMMA_TRIANGLE;
-    if (b & XINPUT_GAMEPAD_Y) pad |= page == PLAY ? FB_DIGAMMA_L3 : REFRESH;
-    if (b & XINPUT_GAMEPAD_LEFT_SHOULDER) pad |= FB_DIGAMMA_L2;
-    if (b & (XINPUT_GAMEPAD_RIGHT_SHOULDER | XINPUT_GAMEPAD_START)) pad |= DIGAMMA_START;
+    if (b & XINPUT_GAMEPAD_X) pad |= page == PLAY ? PAD_X : FB_DIGAMMA_TRIANGLE;
+    if (b & XINPUT_GAMEPAD_Y) pad |= page == PLAY ? PAD_Y : REFRESH;
+    if (b & XINPUT_GAMEPAD_LEFT_SHOULDER) pad |= page == PLAY ? PAD_LB : FB_DIGAMMA_L2;
+    if (b & XINPUT_GAMEPAD_RIGHT_SHOULDER) pad |= page == PLAY ? PAD_RB : DIGAMMA_START;
+    if (b & XINPUT_GAMEPAD_START) pad |= DIGAMMA_START;
     if (b & XINPUT_GAMEPAD_BACK) pad |= DIGAMMA_SELECT;
     if (b & XINPUT_GAMEPAD_RIGHT_THUMB) pad |= page == PLAY ? PAD_R3 : BACK;
     if (b & XINPUT_GAMEPAD_LEFT_THUMB) pad |= page == PLAY ? PAD_L3 : HELP;
-    if (p->bRightTrigger >= 150) pad |= FB_DIGAMMA_R2;
+    if (p->bRightTrigger >= 150) pad |= page == PLAY ? PAD_RT : FB_DIGAMMA_R2;
     if (p->bLeftTrigger >= 150) pad |= page == PLAY ? PAD_LT : TOGGLE_AUDIO;
     return pad;
 }

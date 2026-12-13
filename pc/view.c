@@ -36,6 +36,14 @@ static const struct palette palettes[] = {
         INK(0x070916), INK(0x191c39), INK(0x474d72), INK(0xb4b7db), INK(0xf9faff),
         INK(0xd3d8f8), INK(0xc9c0ff), INK(0xe3ddff), INK(0x191636), INK(0x2d2d53), INK(0xffbda3)
     },
+    [GOLDEN_HOUR] = {
+        INK(0xfff2e8), INK(0xfff6ee), INK(0xe2bdc4), INK(0x966381), INK(0x331839),
+        INK(0x673759), INK(0x813055), INK(0x632967), INK(0xfffaf5), INK(0xffdbca), INK(0x9f322c)
+    },
+    [VICE_PINK] = {
+        INK(0x310f42), INK(0x44154f), INK(0x86517d), INK(0xf4b1d6), INK(0xfff6fd),
+        INK(0xffcee4), INK(0xffafd3), INK(0xffd9e7), INK(0x450e46), INK(0x682055), INK(0xffcb83)
+    },
 };
 
 static int is_glass(enum menu_style s)
@@ -44,6 +52,7 @@ static int is_glass(enum menu_style s)
 }
 
 static const struct palette *look;
+#include "coast.h"
 static const char *systems[] = {"Game Boy", "Game Boy Color", "Game Boy Advance",
                                "NES", "Super Nintendo", "Sega Genesis"};
 static const char *builtins[] = {"binjgb", "binjgb", "mGBA", "FCEUmm", "LakeSnes", "ClownMDEmu"};
@@ -55,6 +64,7 @@ void view_destroy(void)
     if (bitmap) DeleteObject(bitmap);
     if (dc) DeleteDC(dc);
     destroy_glass();
+    destroy_coast();
     for (int s = 0; s < 2; ++s) for (int i = 0; i < FONTS; ++i) {
         if (fonts[s][i]) DeleteObject(fonts[s][i]);
         fonts[s][i] = NULL;
@@ -146,6 +156,7 @@ static void commands(const struct ui *u)
 {
     int pad = u->pad, library = u->page == LIBRARY, home = u->page == HOME;
     if (is_glass(style)) lens(13,666,406,90,26,0);
+    else if (is_coast(style)) coast_panel(13,666,406,90,21,0);
     else box(23,668,386,1,0,look->line);
     if (u->page == SETTINGS) {
         cap(25,682,pad ? "D-pad" : "Up / Down","Move");
@@ -165,10 +176,11 @@ static void commands(const struct ui *u)
 static void heading(const char *title, const char *sub)
 {
     int font = measure(title,TITLE) > 265 ? COMPACT : TITLE;
-    mobile_glyph(38,35,PAD,look->accent);
-    label(57,19,200,30,BRAND,look->accent,"Digamma",DT_LEFT);
-    label(25,49,389,56,font,look->text,title,DT_LEFT);
-    label(27,102,350,30,SMALL,look->secondary,sub,DT_LEFT);
+    COLORREF brand = is_coast(style) ? INK(0xffe0c6) : look->accent;
+    mobile_glyph(38,35,PAD,brand);
+    label(57,19,200,30,BRAND,brand,"Digamma",DT_LEFT);
+    label(25,49,389,56,font,is_coast(style) ? INK(0xffffff) : look->text,title,DT_LEFT);
+    label(27,102,350,30,SMALL,is_coast(style) ? INK(0xfff1f1) : look->secondary,sub,DT_LEFT);
 }
 
 /* Return the centerline of a row. The first six systems form a group,
@@ -176,9 +188,10 @@ static void heading(const char *title, const char *sub)
 static int tile(const struct ui *u, int row, int count, int selected)
 {
     int settings = u->page == SETTINGS, home = u->page == HOME;
-    if (is_glass(style)) {
+    if (is_glass(style) || is_coast(style)) {
         int y = 151 + row*(settings ? 54 : 63), h = settings ? 48 : 55;
-        lens(17,y,398,h,settings ? 19 : 23,selected);
+        if (is_coast(style)) coast_panel(17,y,398,h,settings ? 14 : 17,selected);
+        else lens(17,y,398,h,settings ? 19 : 23,selected);
         return y+h/2;
     }
     int h = settings ? 53 : 60;
@@ -209,7 +222,10 @@ static void badge(int x, int y, int system, enum symbol id, int selected, int co
         INK(0xff7714), INK(0x2f42c8), INK(0x666c7c), INK(0x12a772)
     };
     COLORREF ink = selected ? look->on_focus : look->text;
-    if (!is_glass(style)) {
+    if (is_coast(style)) {
+        ink = selected ? look->on_focus : look->accent;
+        round_box(x-18,y-18,36,36,18,selected ? (style == VICE_PINK ? INK(0xffb4d2) : INK(0x95406d)) : look->key);
+    } else if (!is_glass(style)) {
         surface(x-18,y-18,36,36,9,9,top[color],bottom[color]);
         ink = INK(0xffffff);
     }
@@ -240,34 +256,43 @@ static void home_view(const struct ui *u)
             label(83,y+1,282,22,MONO,sub,digamma_rom_basename(u->loaded),DT_LEFT);
         chevron(382,y,1,active ? ink : look->faint);
     }
-    if (!total && !u->loaded[0])
+    if (!total && !u->loaded[0]) {
+        if (is_coast(style)) coast_panel(17,592,398,55,17,0);
         label(25,592,382,55,SMALL,look->secondary,"Add games to roms, then refresh.",DT_CENTER);
+    }
 }
 
 static const char *style_names[MENU_STYLES] = {
-    "iPhone","iPhone Dark","Liquid Glass","Liquid Glass Dark"
+    "iPhone","iPhone Dark","Liquid Glass","Liquid Glass Dark","Golden Hour","Vice Pink"
 };
 
 static void style_picker(void)
 {
+    static const char *const captions[MENU_STYLES][2] = {
+        {"iPhone","Light"}, {"iPhone","Dark"}, {"Glass","Light"},
+        {"Glass","Dark"}, {"Golden","Hour"}, {"Vice","Pink"}
+    };
     for (int i = 0; i < MENU_STYLES; ++i) {
         const struct palette *p = &palettes[i];
-        int x = 23+i*98, active = i == (int)style;
-        int dark = i == IPHONE_DARK || i == LIQUID_GLASS_DARK;
-        COLORREF top = is_glass(i) ? (dark ? INK(0x45408c) : INK(0x2786c9)) : p->background;
-        round_box(x,536,92,71,14,active ? look->accent : look->line);
-        surface(x+3,539,86,65,11,11,top,p->background);
-        round_box(x+12,548,34,5,2,p->text);
+        int x = 27+i*65, active = i == (int)style;
+        COLORREF top = p->background, bottom = p->background;
+        if (i == LIQUID_GLASS) top = INK(0x2786c9);
+        if (i == LIQUID_GLASS_DARK) top = INK(0x45408c);
+        if (i == GOLDEN_HOUR) { top = INK(0x575baf); bottom = INK(0xffba69); }
+        if (i == VICE_PINK) { top = INK(0xb72e92); bottom = INK(0xff6894); }
+        round_box(x,538,53,65,11,active ? look->accent : look->line);
+        surface(x+3,541,47,59,8,8,top,bottom);
+        round_box(x+8,548,21,4,2,is_coast(i) ? INK(0xffffff) : p->text);
         for (int k = 0; k < 2; ++k) {
-            int y = 559+k*19;
+            int y = 559+k*17;
             COLORREF ink = k ? p->secondary : p->on_focus;
-            round_box(x+11,y,70,16,is_glass(i) ? 8 : 4,k ? p->panel : p->focus);
-            round_box(x+16,y+4,8,8,2,k && !is_glass(i) ? p->focus : ink);
-            round_box(x+29,y+6,31-5*k,4,2,ink);
+            round_box(x+7,y,39,14,is_glass(i) ? 7 : 4,k ? p->panel : p->focus);
+            round_box(x+11,y+4,6,6,2,k ? p->accent : ink);
+            round_box(x+20,y+5,18-4*k,4,2,ink);
         }
         COLORREF ink = active ? look->accent : look->secondary;
-        label(x-3,610,98,21,MONO,ink,is_glass(i) ? "Liquid Glass" : "iPhone",DT_CENTER);
-        label(x-3,630,98,21,MONO,ink,dark ? "Dark" : "Light",DT_CENTER);
+        label(x-6,608,65,21,MONO,ink,captions[i][0],DT_CENTER);
+        label(x-6,628,65,21,MONO,ink,captions[i][1],DT_CENTER);
     }
 }
 
@@ -360,6 +385,7 @@ static void settings_view(const struct ui *u)
         chevron(382,y,1,active ? ink : look->faint);
         if (active) chevron(356-w,y,-1,ink);
     }
+    if (is_coast(style)) coast_panel(13,526,406,135,20,0);
     if (u->cursor == MENU_STYLE) {
         style_picker();
     } else if (u->cursor == THEME) {
@@ -379,6 +405,7 @@ static void shelf_view(const struct ui *u)
     heading(systems[u->section],text);
     if (!n) {
         if (is_glass(style)) lens(19,278,394,156,26,0);
+        if (is_coast(style)) coast_panel(19,278,394,156,20,0);
         mobile_glyph(216,312,CART,look->accent);
         label(22,334,388,45,BODY,look->text,"This shelf is empty",DT_CENTER);
         snprintf(text,sizeof text,"Add games to roms/%s and refresh.",digamma_section_folder(u->section));
@@ -399,13 +426,15 @@ static void shelf_view(const struct ui *u)
         chevron(382,y,1,active ? ink : look->faint);
     }
     const char *file = digamma_rom_basename(u->games[u->cursor]);
+    if (is_coast(style)) coast_panel(13,592,406,69,17,0);
     label(25,599,382,59,MONO,look->secondary,file,DT_WORDBREAK | DT_EDITCONTROL | DT_END_ELLIPSIS);
 }
 
 static void menu_view(const struct ui *u)
 {
     if (is_glass(style)) make_glass(style == LIQUID_GLASS_DARK);
-    if (is_glass(style) && glass) memcpy(pixels,glass->full,sizeof glass->full);
+    if (is_coast(style)) coast_background();
+    else if (is_glass(style) && glass) memcpy(pixels,glass->full,sizeof glass->full);
     else box(0,0,432,768,0,look->background);
     if (u->page == HOME) home_view(u);
     else if (u->page == SETTINGS) settings_view(u);
@@ -441,12 +470,15 @@ static void play_view(const struct ui *u, struct digamma_video v)
     }
     if (u->pad_hint && !u->help) {
         int unlocked = u->pad_shortcuts;
+        int genesis = digamma_rom_section(u->loaded) == DIGAMMA_SECTION_GENESIS;
         COLORREF accent = unlocked ? INK(0xffd38a) : INK(0x82f3d1);
-        round_box(22,673,388,74,20,INK(0x526076));
-        round_box(23,674,386,72,19,INK(0x101824));
-        mobile_glyph(54,710,PAD,accent);
-        label(81,683,314,25,BRAND,accent,
+        round_box(22,650,388,97,20,INK(0x526076));
+        round_box(23,651,386,95,19,INK(0x101824));
+        mobile_glyph(54,699,PAD,accent);
+        label(81,658,314,25,BRAND,accent,
               unlocked ? "Controller shortcuts on" : "Controller locked to game",DT_LEFT);
+        label(81,684,314,25,SMALL,INK(0xf4f7ff),unlocked ? "RB = Start     LT = Sound" :
+              genesis ? "Menu = Start     View = Mode" : "Menu = Start     View = Select",DT_LEFT);
         label(81,709,314,25,SMALL,INK(0xf4f7ff),
               unlocked ? "R3 Back    L3 Help    L3 + R3 Lock" : "Press L3 + R3 to unlock shortcuts",DT_LEFT);
     }
@@ -465,23 +497,26 @@ static void play_view(const struct ui *u, struct digamma_video v)
     label(207,413,190,34,MONO,look->secondary,name,DT_RIGHT);
     label(32,445,369,37,BODY,look->text,digamma_rom_basename(u->loaded),DT_LEFT);
     box(32,489,365,1,0,look->line);
-    int pad = u->pad;
+    int pad = u->pad, locked = pad && !u->pad_shortcuts;
     cap(31,508,pad ? "A / B" : "Z / X",u->prefs[SWAP] ? "B / A" : "A / B");
     cap(221,508,pad ? "D-pad" : "Arrows","Move");
-    cap(31,546,pad ? "R1 / RB" : "Enter","Start");
+    cap(31,546,locked ? "Menu" : pad ? "Menu / RB" : "Enter","Start");
     cap(221,546,pad ? "View" : "Shift",section == DIGAMMA_SECTION_GENESIS ? "Mode" : "Select");
-    cap(31,584,pad ? "R3" : "Backspace","Back");
-    cap(221,584,pad ? "L2 / LT" : "M",u->prefs[MUTE] ? "Unmute" : "Mute");
+    if (locked) cap(31,584,"L3 + R3","Unlock");
+    else {
+        cap(31,584,pad ? "R3" : "Backspace","Back");
+        cap(221,584,pad ? "L2 / LT" : "M",u->prefs[MUTE] ? "Unmute" : "Mute");
+    }
     if (section == DIGAMMA_SECTION_GENESIS) {
-        cap(31,622,pad ? "X" : "A","C");
-        cap(221,622,pad ? "LB/RT/Y" : "Q/W/S","X / Y / Z");
+        cap(31,622,locked ? "RB" : pad ? "X" : "A","C");
+        cap(221,622,locked ? "X/Y/LB" : pad ? "LB/RT/Y" : "Q/W/S","X / Y / Z");
     } else {
         if (section == DIGAMMA_SECTION_GBA || section == DIGAMMA_SECTION_SNES)
-            cap(31,622,pad ? "LB / RT" : "Q / W","L / R");
+            cap(31,622,locked ? "LB / RB" : pad ? "LB / RT" : "Q / W","L / R");
         if (section == DIGAMMA_SECTION_SNES) cap(221,622,pad ? "X / Y" : "A / S","X / Y");
     }
     round_box(31,682,370,47,10,look->panel);
-    label(31,682,370,47,SMALL,look->accent,pad ? "Release L3 to play" : "Release F1 to play",DT_CENTER);
+    label(31,682,370,47,SMALL,look->accent,pad && !locked ? "Release L3 to play" : "Release F1 to play",DT_CENTER);
 }
 
 const uint8_t *view_draw(const struct ui *u, struct digamma_video video)

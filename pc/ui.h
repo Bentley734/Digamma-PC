@@ -12,8 +12,8 @@ enum game_skin {
     SKIN_BLACK, SKIN_PINK, SKIN_PLAIN, SKIN_PIKACHU, SKIN_BULBASAUR,
     SKIN_CHARMANDER, SKIN_SQUIRTLE, SKIN_RAYQUAZA_SP, SKIN_COUNT
 };
-/* Keep the existing iPhone and Glass IDs. Both retired slots become dark modes. */
-enum menu_style { IPHONE, IPHONE_DARK, LIQUID_GLASS, LIQUID_GLASS_DARK, MENU_STYLES };
+/* Append new styles to preserve stored menu selections. */
+enum menu_style { IPHONE, IPHONE_DARK, LIQUID_GLASS, LIQUID_GLASS_DARK, GOLDEN_HOUR, VICE_PINK, MENU_STYLES };
 enum { ROWS = 7, SYSTEMS = DIGAMMA_SECTION_COUNT };
 
 /* Display the cyclic list starting at Menu Style without changing saved IDs. */

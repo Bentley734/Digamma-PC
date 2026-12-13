@@ -41,6 +41,8 @@ loop:
 shoulders:
     tst r3, #0x02
     ldreq r5, =0x7c1f            @ B produces magenta.
+    tst r3, #0x04
+    moveq r5, #0x7c00            @ Select produces blue without writing SRAM.
     tst r3, #0x10
     ldreq r5, =0x7fe0            @ Right produces cyan.
     tst r3, #0x08

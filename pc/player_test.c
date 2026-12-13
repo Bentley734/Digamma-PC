@@ -14,6 +14,17 @@
 static const uint8_t *image;
 static double now;
 
+static void check_axes(XINPUT_GAMEPAD p, enum screen page, unsigned expected)
+{
+    CHECK(gamepad_input(&p, page) == expected);
+    p.sThumbLX = p.sThumbRY = INT16_MIN;
+    p.sThumbLY = p.sThumbRX = INT16_MAX;
+    CHECK(gamepad_input(&p, page) == expected);
+    p.sThumbLX = p.sThumbRY = INT16_MAX;
+    p.sThumbLY = p.sThumbRX = INT16_MIN;
+    CHECK(gamepad_input(&p, page) == expected);
+}
+
 static void check_gamepad(void)
 {
     static const struct { WORD buttons; unsigned expected; } cases[] = {
@@ -26,20 +37,33 @@ static void check_gamepad(void)
         {XINPUT_GAMEPAD_DPAD_UP | XINPUT_GAMEPAD_DPAD_RIGHT, DIGAMMA_UP | DIGAMMA_RIGHT},
         {XINPUT_GAMEPAD_DPAD_DOWN | XINPUT_GAMEPAD_DPAD_LEFT, DIGAMMA_DOWN | DIGAMMA_LEFT},
         {XINPUT_GAMEPAD_DPAD_DOWN | XINPUT_GAMEPAD_DPAD_RIGHT, DIGAMMA_DOWN | DIGAMMA_RIGHT},
-        {XINPUT_GAMEPAD_RIGHT_SHOULDER, DIGAMMA_START},
         {XINPUT_GAMEPAD_START, DIGAMMA_START},
-        {XINPUT_GAMEPAD_LEFT_SHOULDER, FB_DIGAMMA_L2},
+        {XINPUT_GAMEPAD_BACK, DIGAMMA_SELECT},
+    };
+    static const struct {
+        WORD button;
+        unsigned play, menu, locked, genesis, shortcuts;
+    } profiles[] = {
+        {XINPUT_GAMEPAD_X, PAD_X, FB_DIGAMMA_TRIANGLE, FB_DIGAMMA_TRIANGLE, FB_DIGAMMA_L2, FB_DIGAMMA_TRIANGLE},
+        {XINPUT_GAMEPAD_Y, PAD_Y, REFRESH, FB_DIGAMMA_L3, FB_DIGAMMA_R2, FB_DIGAMMA_L3},
+        {XINPUT_GAMEPAD_LEFT_SHOULDER, PAD_LB, FB_DIGAMMA_L2, FB_DIGAMMA_L2, FB_DIGAMMA_L3, FB_DIGAMMA_L2},
+        {XINPUT_GAMEPAD_RIGHT_SHOULDER, PAD_RB, DIGAMMA_START, FB_DIGAMMA_R2, FB_DIGAMMA_TRIANGLE, DIGAMMA_START},
+        {0, PAD_RT, FB_DIGAMMA_R2, 0, 0, FB_DIGAMMA_R2},
     };
     for (enum screen page = HOME; page <= PLAY; ++page) {
         for (size_t i = 0; i < sizeof cases / sizeof *cases; ++i) {
             XINPUT_GAMEPAD p = {.wButtons = cases[i].buttons};
-            CHECK(gamepad_input(&p, page) == cases[i].expected);
-            p.sThumbLX = p.sThumbRY = INT16_MIN;
-            p.sThumbLY = p.sThumbRX = INT16_MAX;
-            CHECK(gamepad_input(&p, page) == cases[i].expected);
-            p.sThumbLX = p.sThumbRY = INT16_MAX;
-            p.sThumbLY = p.sThumbRX = INT16_MIN;
-            CHECK(gamepad_input(&p, page) == cases[i].expected);
+            check_axes(p, page, cases[i].expected);
+        }
+        for (size_t i = 0; i < sizeof profiles / sizeof *profiles; ++i) {
+            XINPUT_GAMEPAD p = {.wButtons = profiles[i].button, .bRightTrigger = profiles[i].button ? 0 : 150};
+            unsigned expected = page == PLAY ? profiles[i].play : profiles[i].menu;
+            check_axes(p, page, expected);
+            if (page != PLAY) continue;
+            CHECK(cartridge_input(expected, 0, 0) == profiles[i].locked);
+            CHECK(cartridge_input(expected, 0, 1) == profiles[i].genesis);
+            CHECK(cartridge_input(expected, 1, 0) == profiles[i].shortcuts);
+            CHECK(cartridge_input(expected, 1, 1) == profiles[i].shortcuts);
         }
         XINPUT_GAMEPAD p = {.wButtons = XINPUT_GAMEPAD_LEFT_THUMB};
         CHECK(gamepad_input(&p, page) == (page == PLAY ? PAD_L3 : HELP));
@@ -50,15 +74,16 @@ static void check_gamepad(void)
         p.wButtons = XINPUT_GAMEPAD_B;
         CHECK(gamepad_input(&p, page) == (page == PLAY ? DIGAMMA_B : BACK));
         unsigned lt = page == PLAY ? PAD_LT : TOGGLE_AUDIO;
+        unsigned rt = page == PLAY ? PAD_RT : FB_DIGAMMA_R2;
         p = (XINPUT_GAMEPAD){.bLeftTrigger = 149, .bRightTrigger = 149};
         CHECK(gamepad_input(&p, page) == 0);
         p.bRightTrigger = 150;
-        CHECK(gamepad_input(&p, page) == FB_DIGAMMA_R2);
+        CHECK(gamepad_input(&p, page) == rt);
         p.bRightTrigger = 149;
         p.bLeftTrigger = 150;
         CHECK(gamepad_input(&p, page) == lt);
         p.bLeftTrigger = p.bRightTrigger = 255;
-        CHECK(gamepad_input(&p, page) == (lt | FB_DIGAMMA_R2));
+        CHECK(gamepad_input(&p, page) == (lt | rt));
     }
 }
 
@@ -108,9 +133,17 @@ static void check_menu_preferences(void)
     press(DIGAMMA_RIGHT);
     CHECK(ui.prefs[MENU_STYLE] == LIQUID_GLASS_DARK);
     press(DIGAMMA_RIGHT);
+    CHECK(ui.prefs[MENU_STYLE] == GOLDEN_HOUR);
+    digamma_shutdown();
+    CHECK(init() && ui.prefs[MENU_STYLE] == GOLDEN_HOUR);
+    press(DIGAMMA_UP);
+    press(CONFIRM);
+    press(DIGAMMA_RIGHT);
+    CHECK(ui.prefs[MENU_STYLE] == VICE_PINK);
+    press(DIGAMMA_RIGHT);
     CHECK(ui.prefs[MENU_STYLE] == IPHONE);
     press(DIGAMMA_LEFT);
-    CHECK(ui.prefs[MENU_STYLE] == LIQUID_GLASS_DARK && !memcmp(ui.prefs, legacy, sizeof legacy));
+    CHECK(ui.prefs[MENU_STYLE] == VICE_PINK && !memcmp(ui.prefs, legacy, sizeof legacy));
     digamma_shutdown();
 
     /* Start at legacy Plain, restart after every edit, then cycle backwards. */
@@ -122,7 +155,7 @@ static void check_menu_preferences(void)
     _Static_assert(SKIN_COUNT == sizeof cycle, "Test every game skin");
     for (int i = 0; i <= SKIN_COUNT; ++i) {
         CHECK(init() && lock != INVALID_HANDLE_VALUE);
-        CHECK(ui.prefs[THEME] == cycle[i % SKIN_COUNT] && ui.prefs[MENU_STYLE] == LIQUID_GLASS_DARK);
+        CHECK(ui.prefs[THEME] == cycle[i % SKIN_COUNT] && ui.prefs[MENU_STYLE] == VICE_PINK);
         CHECK(!memcmp(ui.prefs+1, legacy+1, sizeof legacy-1));
         CHECK(step(0) == 1);
         press(DIGAMMA_UP);
@@ -135,18 +168,48 @@ static void check_menu_preferences(void)
     }
     for (int i = SKIN_COUNT-1; i >= 0; --i) {
         press(DIGAMMA_LEFT);
-        CHECK(ui.prefs[THEME] == cycle[i] && ui.prefs[MENU_STYLE] == LIQUID_GLASS_DARK);
+        CHECK(ui.prefs[THEME] == cycle[i] && ui.prefs[MENU_STYLE] == VICE_PINK);
     }
     digamma_shutdown();
 }
 
 /* Read the GBA guest's backdrop after the full controller-to-core path.
  * Return an RGB bit mask from the middle of the phone's BGRX display. */
-static unsigned gba_color(XINPUT_GAMEPAD p)
+static unsigned gba_sample(XINPUT_GAMEPAD p)
 {
-    for (int i = 0; i < 4; ++i) CHECK(step(gamepad_input(&p, ui.page)) == 1);
+    CHECK(step(gamepad_input(&p, ui.page)) == 1);
     const uint8_t *pixel = image + 4 * (389 * PC_WIDTH + PC_WIDTH / 2);
     return (pixel[2] > 127) * 4 + (pixel[1] > 127) * 2 + (pixel[0] > 127);
+}
+
+static unsigned gba_color(XINPUT_GAMEPAD p)
+{
+    for (int i = 0; i < 3; ++i) gba_sample(p);
+    return gba_sample(p);
+}
+
+static void check_gba_profile(int shortcuts)
+{
+    CHECK(ui.pad_shortcuts == shortcuts);
+    XINPUT_GAMEPAD p = {.wButtons = XINPUT_GAMEPAD_START};
+    CHECK(gba_color(p) == 6);               /* Yellow, Start. */
+    p.wButtons = XINPUT_GAMEPAD_BACK;
+    CHECK(gba_color(p) == 1);               /* Blue, Select. */
+    p.wButtons = XINPUT_GAMEPAD_LEFT_SHOULDER;
+    CHECK(gba_color(p) == 7);               /* White, L. */
+    p = (XINPUT_GAMEPAD){.bRightTrigger = 255};
+    CHECK(gba_color(p) == (shortcuts ? 2 : 4)); /* Green, R or red, idle. */
+    p = (XINPUT_GAMEPAD){.wButtons = XINPUT_GAMEPAD_RIGHT_SHOULDER};
+    CHECK(gba_color(p) == (shortcuts ? 6 : 2));
+
+    /* Catch even a single phantom Start or R while the old frame clears. */
+    p.wButtons |= XINPUT_GAMEPAD_LEFT_THUMB | XINPUT_GAMEPAD_RIGHT_THUMB;
+    for (int i = 0; i < 3; ++i) CHECK(gba_sample(p) != (shortcuts ? 2 : 6));
+    CHECK(gba_sample(p) == 4 && ui.pad_shortcuts != shortcuts);
+    p.wButtons = XINPUT_GAMEPAD_RIGHT_SHOULDER;
+    for (int i = 0; i < 4; ++i) CHECK(gba_sample(p) == 4);
+    CHECK(step(0) == 1);
+    CHECK(gba_color(p) == (shortcuts ? 2 : 6));
 }
 
 static void check_pad_shortcuts(void)
@@ -198,9 +261,13 @@ static void check_pad_shortcuts(void)
     CHECK(step(0) >= 0 && armed);
     press(CONFIRM);
     CHECK(ui.page == PLAY && !ui.pad_shortcuts && ui.pad_hint && step(0) >= 0 && armed);
-    CHECK(step(both) == 1 && ui.pad_shortcuts && !digamma_update(0, NULL));
-    CHECK(step(both) == 1 && !armed && !ui.pad_shortcuts);
+    p.wButtons = XINPUT_GAMEPAD_RIGHT_SHOULDER;
+    CHECK(gba_color(p) == 2);
+    CHECK(step(both | PAD_RB) == 1 && ui.pad_shortcuts && !digamma_update(0, NULL));
+    CHECK(step(both | PAD_RB) == 1 && !armed && !ui.pad_shortcuts);
+    CHECK(step(PAD_RB) == 0 && !armed);
     CHECK(step(0) == 1 && armed && ui.page == PLAY);
+    CHECK(gba_color(p) == 2);
     ui.pad = 0;
     CHECK(step(HELP) == 1 && ui.help);
     CHECK(step(HELP | TOGGLE_AUDIO) == 1 && !ui.prefs[MUTE]);
@@ -226,13 +293,10 @@ static void check_gba_controls(int builtin)
     CHECK(!ui.pad_shortcuts && gba_color(p) == 5 && ui.page == PLAY); /* Magenta, B. */
     p.wButtons = XINPUT_GAMEPAD_DPAD_RIGHT;
     CHECK(gba_color(p) == 3);           /* Cyan, right. */
-    p.wButtons = XINPUT_GAMEPAD_RIGHT_SHOULDER;
-    CHECK(gba_color(p) == 6);           /* Yellow, Start without R. */
-    p.wButtons = 0;
-    p.bRightTrigger = 255;
-    CHECK(gba_color(p) == 2);           /* Green, R without an audio toggle. */
+    check_gba_profile(0);
+    check_gba_profile(1);
     check_pad_shortcuts();
-    printf("B, D-pad, shoulders and shortcut lock passed in %s mGBA.\n", ui.retro ? "libretro" : "built-in");
+    printf("B, D-pad, Start, Select, shoulders and shortcut lock passed in %s mGBA.\n", ui.retro ? "libretro" : "built-in");
     digamma_shutdown();
 }
 
@@ -249,7 +313,8 @@ static void snapshot(const char *directory, const char *name)
 /* Capture equivalent screens with short and long labels in every style. */
 static void style_snapshots(const char *directory, struct ui mock, const char *name)
 {
-    static const char *styles[] = {"iphone","iphone-dark","glass","glass-dark"};
+    static const char *styles[] = {"iphone","iphone-dark","glass","glass-dark","golden-hour","vice-pink"};
+    _Static_assert(sizeof styles / sizeof *styles == MENU_STYLES, "Capture every menu style");
     uint32_t hashes[MENU_STYLES];
     for (int i = 0; i < MENU_STYLES; ++i) {
         mock.prefs[MENU_STYLE] = i;
@@ -369,6 +434,7 @@ static void theme_preview(const char *directory)
         snapshot(directory, name);
     }
     struct ui mock = {.page = PLAY, .pad = 1, .pad_hint = 1, .prefs = {[THEME] = SKIN_RAYQUAZA_SP}};
+    strcpy(mock.loaded,"GBA/Coastline.gba");
     for (int on = 0; on < 2; ++on) {
         mock.pad_shortcuts = on;
         image = view_draw(&mock,(struct digamma_video){gba[0][0], 240, 160, sizeof gba[0]});
@@ -521,6 +587,7 @@ static void mock_views(const char *directory)
     snapshot(directory, "shelf");
 
     mock = (struct ui){.page = LIBRARY, .section = DIGAMMA_SECTION_GBA};
+    style_snapshots(directory, mock, "empty");
     image = view_draw(&mock, blank);
     snapshot(directory, "empty");
 
@@ -529,11 +596,12 @@ static void mock_views(const char *directory)
     snapshot(directory, "cores");
     mock.cursor = THEME;
     mock.prefs[THEME] = mock.prefs[MUTE] = 1;
+    style_snapshots(directory, mock, "skins");
     image = view_draw(&mock, blank);
     snapshot(directory, "purple");
 
     mock.page = PLAY;
-    mock.pad = mock.help = 1;
+    mock.pad = mock.help = mock.pad_shortcuts = 1;
     strcpy(mock.loaded, "Genesis/Copper Comet Rally - Midnight at the Mercury Speedway.md");
     style_snapshots(directory, mock, "pause");
     /* Synthetic color bars in the Genesis display area. */
