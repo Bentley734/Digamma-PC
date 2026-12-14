@@ -4,7 +4,7 @@
 
 Play Game Boy, Game Boy Color, Game Boy Advance, NES, Super Nintendo and Genesis cartridges on the GTA VI phone or in a standalone Windows player. Both share your library, saves and settings. No FruitBasket or RetroArch installation is required.
 
-**[Download v0.5.0 for Windows x64](https://github.com/Bentley734/Digamma-PC/releases/download/v0.5.0/Digamma-PC-v0.5.0-win64.zip)** · [Controls](pc/README.md#controls) · [Build from source](pc/README.md#install-or-update-from-source) · [PS5 guide](PS5.md)
+**[Download v0.5.1 for Windows x64 with all five cores](https://github.com/Bentley734/Digamma-PC/releases/download/v0.5.1/Digamma-PC-v0.5.1-win64.zip)** · [Built-in only](https://github.com/Bentley734/Digamma-PC/releases/download/v0.5.1/Digamma-PC-v0.5.1-win64-builtin.zip) · [Controls](pc/README.md#controls) · [Build from source](pc/README.md#install-or-update-from-source) · [PS5 guide](PS5.md)
 
 | Quick Resume | Game tools | Skin picker | Rayquaza SP |
 | :---: | :---: | :---: | :---: |
@@ -76,14 +76,12 @@ Click **L3 + R3** together and release both to toggle controller shortcuts. With
 
 Extract the ZIP to a writable folder and run `mods\Digamma\Digamma.exe`. You can use a keyboard or an XInput controller. If you already installed the VODKA mod, use the same copy and close the desktop player before opening Digamma in the game.
 
-## Optional emulator cores
+## Emulator cores
 
-To install SameBoy, mGBA, Mesen, bsnes and Genesis Plus GX, run this command in PowerShell from the folder where you extracted the ZIP. The downloader requires Python 3.10+ and verifies each DLL against the tested build.
+The main Windows ZIP includes **SameBoy** for GB and GBC, **mGBA** for GBA, **Mesen** for NES, **bsnes** for SNES and **Genesis Plus GX** for Genesis. New installations use **Settings → Cores → Preferred** by default. Extract once and play offline with your own games. No Python or separate core downloads are needed.
 
-```powershell
-python .\mods\Digamma\fetch_cores.py --dest .\mods\Digamma\cores
-```
+**Keeping older saves?** If you previously played with built-in cores, choose **Settings → Cores → Built-in** before loading your game. The two backends use separate [saves and states](pc/README.md#saves).
 
-**Settings → Cores → Preferred** uses the downloaded core when available. Built-in and preferred cores keep separate saves. See the [Windows guide](pc/README.md#saves) before switching.
+Both downloads include built-in emulators for all six systems. The five additional cores are independent DLLs with [individual terms](pc/NOTICE.txt). Genesis Plus GX is for noncommercial use only.
 
 Digamma PC builds on [Digamma for PS5](https://github.com/Bentley734/Digamma) and [larp-phone-mod](https://github.com/aaddrruuss/larp-phone-mod). See the [license](LICENSE) and [third-party notices](pc/NOTICE.txt).

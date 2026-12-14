@@ -26,13 +26,40 @@ displays a single Digamma tile with the app's own icon and framebuffer.
 The browser and TV players are excluded. The renderer's native command
 list cache handles reuse of released Direct3D command lists.
 
-Optional x64 libretro cores are separate downloads with individual terms.
-https://github.com/libretro/libretro-core-info
-https://github.com/LIJI32/SameBoy
-https://github.com/libretro/mgba
-https://github.com/libretro/Mesen
-https://github.com/libretro/bsnes
-https://github.com/libretro/Genesis-Plus-GX
-Genesis Plus GX has non-commercial terms. Review each project's license
-before redistributing a core. No game files or firmware are distributed
-with the Windows player.
+Optional Windows x64 libretro cores
+
+The main Windows ZIP includes these five unmodified Libretro buildbot
+DLLs from December 13, 2026. The built-in-only ZIP omits them. Each DLL
+can be used independently in compatible libretro frontends or removed
+from cores/. Each retains its own terms. See licenses/libretro/<core>/
+in the main ZIP for the full notices, upstream commit and DLL SHA-256.
+
+SameBoy (GB and GBC), Lior Halphon. Expat license for the core.
+https://github.com/libretro/SameBoy/tree/90e2899574b7b63c59dce8a7276783426d52a068
+https://git.libretro.com/libretro/SameBoy/-/jobs/3022995
+
+mGBA (GBA), Jeffrey Pfau and contributors. Mozilla Public License 2.0.
+https://github.com/libretro/mgba/tree/0756cfb071bf1031b60777cfa02efa360a015c32
+https://git.libretro.com/libretro/mgba/-/jobs/3025148
+
+Mesen (NES), Sour and contributors. GNU GPL v3.
+https://github.com/libretro/Mesen/tree/db07fcfce64cb09e95b4c61bff39d94c457eeddb
+https://git.libretro.com/libretro/Mesen/-/jobs/3026674
+
+bsnes (SNES), byuu and contributors. GNU GPL v3 or later.
+https://github.com/libretro/bsnes-libretro/tree/f9344df74b3a6de49996cd4841038443ef595502
+https://git.libretro.com/libretro/bsnes/-/jobs/3024229
+
+Genesis Plus GX (Genesis), Charles MacDonald, Eke-Eke and contributors.
+This core may not be sold or used in commercial products or activities.
+See licenses/libretro/genesis_plus_gx/LICENSE.txt and port-notices.txt,
+including the libretro port credits and LGPL terms for Nuked OPN2.
+https://github.com/libretro/Genesis-Plus-GX/tree/51348f65738b0c75f4b8b4488fbc67645e3769af
+https://git.libretro.com/libretro/Genesis-Plus-GX/-/jobs/3026536
+
+Source and build files for all five cores are in vendor/libretro-cores/
+inside the accompanying Digamma-PC-v0.5.1-source.zip, available free at
+https://github.com/Bentley734/Digamma-PC/releases/tag/v0.5.1
+Extract each core's ZIP and use its .gitlab-ci.yml Windows x64 job with
+the included Windows templates. No game cartridges or user BIOS files
+are supplied with the player.

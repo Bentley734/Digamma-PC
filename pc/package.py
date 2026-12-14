@@ -15,9 +15,10 @@ import zipfile
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from pc.vodka.build import BASE, REV
+from pc.core_bundle import bundle
 
 
-NAME = "Digamma-PC-v0.5.0"
+NAME = "Digamma-PC-v0.5.1"
 BUILD = ROOT / "build/pc"
 RELEASE = ROOT / "build/release"
 APP = "mods/Digamma/"
@@ -45,10 +46,7 @@ def git_archive(repo, revision):
                                     "archive", "--format=zip", revision])
 
 
-def indexed_source():
-    # Archive the index, including newly staged PC files, without creating a commit.
-    subprocess.run(["git", "diff", "--quiet"], cwd=ROOT, check=True)
-    tree = subprocess.check_output(["git", "write-tree"], cwd=ROOT, text=True).strip()
+def git_source(tree):
     files = {}
     with zipfile.ZipFile(io.BytesIO(git_archive(ROOT, tree))) as archive:
         for entry in archive.infolist():
@@ -60,7 +58,8 @@ def indexed_source():
                                             ".gba", ".sfc", ".smc", ".nes", ".bin", ".gen", ".rpf"}):
                 raise ValueError(f"Unexpected file in source tree: {path}")
             files[entry.filename] = archive.read(entry)
-    for name in ("build_pc.py", "icon.png", "theme_art.py", "pc/package.py", "pc/vodka/phone.patch", "pc/vodka/player.rs"):
+    for name in ("build_pc.py", "icon.png", "theme_art.py", "pc/package.py", "pc/core_bundle.py",
+                 "pc/fetch_cores.py", "pc/vodka/phone.patch", "pc/vodka/player.rs"):
         if name not in files:
             raise ValueError(f"Stage {name} before packaging")
     return files
@@ -143,14 +142,18 @@ def write_zip(target, entries, prefix=""):
     return f"{sha256(target.read_bytes())}  {target.name}\n"
 
 
-def main():
-    source = indexed_source()
+def package(source):
     files = runtime(source)
     renderer(source, files)
+    # The independently usable cores and their licenses are the only difference
+    # between the two player ZIPs. No directory scanning or nightly downloads.
+    extras = bundle(source, BUILD / "Digamma/cores")
+    complete = files | {APP + name: data for name, data in extras.items()}
     RELEASE.mkdir(parents=True, exist_ok=True)
     with TemporaryDirectory(dir=RELEASE) as scratch:
         output = Path(scratch)
-        checksums = write_zip(output / f"{NAME}-win64.zip", files)
+        checksums = write_zip(output / f"{NAME}-win64.zip", complete)
+        checksums += write_zip(output / f"{NAME}-win64-builtin.zip", files)
         checksums += write_zip(output / f"{NAME}-source.zip", source, NAME + "/")
         (output / "SHA256SUMS.txt").write_text(checksums, encoding="ascii", newline="\n")
         for item in output.iterdir():
@@ -159,4 +162,7 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    # Use the staged tree so unrelated untracked files cannot enter a release.
+    subprocess.run(["git", "diff", "--quiet"], cwd=ROOT, check=True)
+    tree = subprocess.check_output(["git", "write-tree"], cwd=ROOT, text=True).strip()
+    package(git_source(tree))

@@ -23,7 +23,11 @@ The Windows build targets VODKA 0.7.0 and game 1.0.2.1. It uses the [larp-phone-
 
 Flat collections directly under `roms` work too. Organized copies take precedence. The index holds 256 cartridges. The limit per file is 32 MiB. Use separate, uncompressed game files. For optional firmware use `system` beside the player.
 
-Under **Settings → Cores**, Preferred uses the matching Windows x64 libretro DLL in `cores`. If a DLL is absent Digamma uses its built-in equivalent. A failed load reports an error so you can correct it or explicitly select Built-in. Changing backends closes the loaded game.
+The main Windows ZIP includes all five preferred cores in `cores`. **Settings → Cores → Preferred** is the default for new installations. You can play offline without running a download script. The smaller `win64-builtin.zip` omits those DLLs. Both ZIPs include all six built-in systems. See [NOTICE.txt](NOTICE.txt) for individual licenses and source links. Genesis Plus GX has noncommercial terms.
+
+**Upgrading from built-in cores?** Select **Settings → Cores → Built-in** before opening an existing game to keep using its `.sav` files and save states. Preferred cores use separate saves. Changing backends closes the loaded game. See [Saves](#saves) for details.
+
+If the matching DLL is absent, Preferred falls back to the built-in core. A failed load reports an error so you can correct it or select Built-in. Extracting the smaller ZIP over an existing installation leaves previously installed cores in place.
 
 ### Appearance
 
@@ -118,7 +122,7 @@ PlayStation button names assume a controller mapped to XInput. Native DualSense 
 
 Use Python 3.10+ with Pillow, Git, LLVM-MinGW UCRT x64, and stable Rust for `x86_64-pc-windows-msvc` with Visual Studio C++ Build Tools. The tested compilers are LLVM-MinGW 20261202 and Rust 1.100.1. Extract LLVM-MinGW under `build/toolchain`, add its bin to PATH or supply `--llvm <directory>`.
 
-Run these commands from the repository root in PowerShell. The optional core downloader checks SHA-256 against the tested DLLs. If the nightlies rotate, use `--archives <folder>` with the matching ZIPs.
+Run these commands from the repository root in PowerShell. For source builds, copy the five DLLs from the main Windows ZIP to `build/pc/Digamma/cores` first. The optional downloader checks SHA-256 against the tested DLLs. If the nightlies rotate, use the release DLLs or pass `--archives <folder>` with the matching per-core ZIPs.
 
 ```powershell
 python pc/fetch_cores.py
@@ -130,6 +134,12 @@ python -m pc.vodka.build --test
 ```
 
 The full build fetches the pinned GPL renderer and its locked Cargo dependencies. For just the desktop player run `python build_pc.py --desktop` without Rust. Build outputs are `build/pc/Digamma.dll` and `build/pc/Digamma/`. Install those two items only. For a custom installation pass `-Destination 'D:\VODKA\mods'`. The installer refuses differing files unless you pass `-Update`, which backs up replaced files. It never copies ROMs, saves or preferences. To disable the mod, close the game and disable Digamma in VODKA's Mods tab. Keep the Digamma subfolder for its library and desktop player.
+
+### Packaging a release
+
+With Python 3.11+, run `python -m pc.core_bundle` once to cache the checked core sources and Windows build templates. After testing, run `python pc/package.py` from a clean checkout with the release changes staged or committed. Packaging works offline and requires all five pinned DLLs. It produces the main and built-in-only Windows ZIPs, the matching source ZIP and SHA-256 checksums under `build/release`.
+
+The source release includes each core under `vendor/libretro-cores/`. Extract the individual ZIP and follow the `libretro-build-windows-x64` job in its `.gitlab-ci.yml` with the included MinGW templates. mGBA uses CMake. The other four use Make. The source ZIPs omit unrelated test cartridges, application builds and CI fixtures. See [NOTICE.txt](NOTICE.txt) for the original source trees and build records.
 
 ### Verification
 
