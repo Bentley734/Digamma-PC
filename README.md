@@ -1,10 +1,31 @@
+<img align="right" width="80" height="80" alt="Digamma palm icon" src="icon.png">
+
 # Digamma PC
 
 Play Game Boy, Game Boy Color, Game Boy Advance, NES, Super Nintendo and Genesis cartridges on the GTA VI phone or in a standalone Windows player. Both share your library, saves and settings. No FruitBasket or RetroArch installation is required.
 
-**[Download v0.4.3 for Windows x64](https://github.com/Bentley734/Digamma-PC/releases/download/v0.4.3/Digamma-PC-v0.4.3-win64.zip)** · [Controls](pc/README.md#controls) · [Build from source](pc/README.md#install-or-update-from-source) · [PS5 guide](PS5.md)
+**[Download v0.5.0 for Windows x64](https://github.com/Bentley734/Digamma-PC/releases/download/v0.5.0/Digamma-PC-v0.5.0-win64.zip)** · [Controls](pc/README.md#controls) · [Build from source](pc/README.md#install-or-update-from-source) · [PS5 guide](PS5.md)
 
-Turn on **[Settings → GTA sticks](docs/gta-sticks.png)** to walk and look around in GTA VI while playing a cartridge. The D-pad and buttons stay with Digamma.
+| Quick Resume | Game tools | Skin picker | Rayquaza SP |
+| :---: | :---: | :---: | :---: |
+| ![Vice Pink Dark library with Quick Resume](docs/v0.5.0/quick-resume.png) | ![Game tools with save previews, volume and speed](docs/v0.5.0/game-tools.png) | ![Atomic Purple in the skin picker](docs/v0.5.0/atomic-purple.png) | ![Driving demo inside the SP display](docs/v0.5.0/rayquaza-fit.png) |
+
+*Captured in the Windows player with sample library and save data.*
+
+## Pick up where you left off
+
+Choose **Quick Resume** in the library to return to your last game after restarting. Digamma takes a checkpoint about every 30 seconds and when you leave play. Each cartridge also has three manual save slots with previews.
+
+Tap **LT** while the controller is locked or press **F2** to open [Game tools](pc/README.md#game-tools). Save with **X**, load with **A**, or change emulator volume in 5% steps. Hold **R3** or **Tab** to fast-forward at 2×, 4× or 8×. **RT / R2** stays with GTA VI.
+
+Turn on **[Settings → GTA sticks](docs/v0.5.0/gta-sticks.png)** to walk and look around in GTA VI while playing a cartridge. The D-pad and buttons stay with Digamma.
+
+## Menu styles
+
+Open **[Settings → Menu style](docs/v0.5.0/menu-styles.png)** to switch between the eight styles. Use the D-pad or arrow keys to preview each one. Your choice saves automatically. The default is iPhone.
+
+<details>
+<summary>See all eight menu styles</summary>
 
 | Golden Hour | Golden Hour Dark | Vice Pink | Vice Pink Dark |
 | :---: | :---: | :---: | :---: |
@@ -14,7 +35,7 @@ Turn on **[Settings → GTA sticks](docs/gta-sticks.png)** to walk and look arou
 | :---: | :---: | :---: | :---: |
 | ![Light grouped library](docs/library.png) | ![Dark grouped library](docs/iphone-dark.png) | ![Blue and teal glass library](docs/liquid-glass.png) | ![Midnight glass library](docs/liquid-glass-dark.png) |
 
-Open **Settings → Menu style** to switch between the eight styles. Use the D-pad or arrow keys to preview each one. Your choice saves automatically. The default is iPhone.
+</details>
 
 ## Gameplay skins
 
@@ -47,7 +68,9 @@ On a controller, use the **D-pad** for movement. In a game list, press **B** to 
 
 **GTA sticks** defaults to **Off**. With it **On**, the left stick moves your character and the right stick controls the camera in GTA VI. The [lock message](docs/pad-sticks.png) shows when the setting is active. The emulator ignores both sticks in either mode.
 
-Click **L3 + R3** together and release all buttons and triggers to restore the [shortcut profile](docs/pad-mode.png). **RB** also sends Start and **RT** takes over R. Tap **R3** to go back, hold **L3** for controls or press **LT** to toggle sound. Click both sticks together again to lock.
+**RT / R2** stays with GTA VI, even with GTA sticks off. Hold **R3** (click the right stick) or **Tab** to fast-forward. Release for normal speed. Tap **LT** while locked or press **F2** for Game tools.
+
+Click **L3 + R3** together and release both to toggle controller shortcuts. With shortcuts on, **RB** also sends Start and **LT** takes over R (Y on Genesis). Tap **R3** to go back or hold **L3** for controls. Press **LT** while holding **L3** to toggle sound.
 
 ## Play on the desktop
 

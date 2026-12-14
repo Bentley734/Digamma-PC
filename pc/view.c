@@ -1,6 +1,7 @@
 /* Native-resolution Windows phone UI. SPDX-License-Identifier: GPL-3.0-or-later */
 #include "ui.h"
 #include "skins.h"
+#include "states.h"
 #include "retro.h"
 #include <windows.h>
 #include <stdio.h>
@@ -197,13 +198,13 @@ static int tile(const struct ui *u, int row, int count, int selected)
 {
     int settings = u->page == SETTINGS, home = u->page == HOME;
     if (is_glass(style) || is_coast(style)) {
-        int y = 151 + row*(settings ? 47 : 63), h = settings ? 42 : 55;
+        int y = settings ? 141 + row*43 : 151 + row*63, h = settings ? 39 : 55;
         if (is_coast(style)) coast_panel(17,y,398,h,settings ? 14 : 17,selected);
         else lens(17,y,398,h,settings ? 19 : 23,selected);
         return y+h/2;
     }
-    int h = settings ? 46 : 60;
-    int y = 149 + h*row + (home && row >= SYSTEMS ? 16 + (row-SYSTEMS)*9 : 0);
+    int h = settings ? 42 : 60;
+    int y = (settings ? 144 : 149) + h*row + (home && row >= SYSTEMS ? 16 + (row-SYSTEMS)*9 : 0);
     int first = !row || (home && row >= SYSTEMS);
     int last = row == count-1 || (home && row >= SYSTEMS-1);
     COLORREF fill = selected ? look->focus : look->panel;
@@ -230,11 +231,12 @@ static void badge(int x, int y, int system, enum symbol id, int selected, int co
         INK(0xff7714), INK(0x2f42c8), INK(0x666c7c), INK(0x12a772)
     };
     COLORREF ink = selected ? look->on_focus : look->text;
+    int r = system < 0 && id != RESUME && id != GEAR ? 15 : 18;
     if (is_coast(style)) {
         ink = selected ? look->on_focus : look->accent;
-        round_box(x-18,y-18,36,36,18,selected ? shores[style].badge : look->key);
+        round_box(x-r,y-r,2*r,2*r,r,selected ? shores[style].badge : look->key);
     } else if (!is_glass(style)) {
-        surface(x-18,y-18,36,36,9,9,top[color],bottom[color]);
+        surface(x-r,y-r,2*r,2*r,8,8,top[color],bottom[color]);
         ink = INK(0xffffff);
     }
     if (system >= 0) mobile_device(x,y,system,ink);
@@ -248,23 +250,24 @@ static void home_view(const struct ui *u)
     for (int i = 0; i < SYSTEMS; i++) total += u->counts[i];
     snprintf(text,sizeof text,"%d cartridge%s",total,total == 1 ? "" : "s");
     heading("Library",text);
-    int rows = SYSTEMS+1+!!u->loaded[0];
+    const char *last = u->loaded[0] ? u->loaded : u->recent;
+    int rows = SYSTEMS+1+!!last[0];
     for (int i = 0; i < rows; ++i) {
         int active = u->cursor == i, y = tile(u,i,rows,active);
         int resume = i == SYSTEMS+1;
         COLORREF ink = active ? look->on_focus : look->text;
         COLORREF sub = active ? look->on_focus : look->secondary;
         badge(51,y,i < SYSTEMS ? i : -1,resume ? RESUME : GEAR,active,i);
-        const char *name = i < SYSTEMS ? systems[i] : resume ? "Resume game" : "Settings";
+        const char *name = i < SYSTEMS ? systems[i] : resume ? "Quick Resume" : "Settings";
         label(83,y-(resume ? 25 : 19),245,resume ? 28 : 38,BODY,ink,name,DT_LEFT);
         if (i < SYSTEMS) {
             snprintf(text,sizeof text,"%d",u->counts[i]);
             label(316,y-18,48,36,NUMBER,sub,text,DT_RIGHT);
         } else if (resume)
-            label(83,y+1,282,22,MONO,sub,digamma_rom_basename(u->loaded),DT_LEFT);
+            label(83,y+1,282,22,MONO,sub,digamma_rom_basename(last),DT_LEFT);
         chevron(382,y,1,active ? ink : look->faint);
     }
-    if (!total && !u->loaded[0]) {
+    if (!total && !last[0]) {
         if (is_coast(style)) coast_panel(17,592,398,55,17,0);
         label(25,592,382,55,SMALL,look->secondary,"Add games to roms, then refresh.",DT_CENTER);
     }
@@ -350,16 +353,29 @@ static void skin_picker(int selected)
     chevron(284,584,1,look->secondary);
 }
 
+static void volume_slider(const struct ui *u, int x, int y, int width, COLORREF ink)
+{
+    unsigned gain = volume_level(u);
+    int filled = (int)gain*width/100;
+    round_box(x,y-3,width,6,3,look->faint);
+    if (filled) round_box(x,y-3,filled,6,3,ink);
+    round_box(x+filled-7,y-7,14,14,7,ink);
+    char text[12];
+    snprintf(text,sizeof text,"%u%%",gain);
+    label(x+width+12,y-16,51,32,SMALL,ink,text,DT_RIGHT);
+}
+
 static void settings_view(const struct ui *u)
 {
-    static const char *names[] = {"Game skin","Scale","Video","Buttons","Audio","Cores","Menu style","GTA sticks"};
-    static const char *values[OPTIONS][2] = {
+    static const char *names[] = {"Game skin","Scale","Video","Buttons","Volume","Cores","Menu style","GTA sticks","Fast-forward"};
+    static const char *values[OPTIONS][3] = {
         [SCALING] = {"Fit","Integer"}, [VIDEO] = {"Native","30 FPS"},
         [SWAP] = {"Standard","Swap A / B"}, [MUTE] = {"On","Muted"},
-        [BACKEND] = {"Preferred","Built-in"}, [GTA_STICKS] = {"Off","On"}
+        [BACKEND] = {"Preferred","Built-in"}, [GTA_STICKS] = {"Off","On"},
+        [SPEED] = {"2x","4x","8x"}
     };
-    static const enum symbol icons[] = {PALETTE,SCALE,SCREEN,PAD,SPEAKER,CHIP,STYLE,STICKS};
-    static const int colors[] = {4,1,5,2,3,6,0,7};
+    static const enum symbol icons[] = {PALETTE,SCALE,SCREEN,PAD,SPEAKER,CHIP,STYLE,STICKS,FORWARD};
+    static const int colors[] = {4,1,5,2,3,6,0,7,4};
     static const char *notes[OPTIONS][2] = {
         [SCALING] = {"Fit fills the available space and keeps the original proportions.",
                      "Integer scaling preserves an even grid of square pixels."},
@@ -369,8 +385,8 @@ static void settings_view(const struct ui *u)
                   "Swap the two main buttons on both keyboard and controller."},
         [GTA_STICKS] = {"Both sticks are disabled during controller lock. Turn on to move and look around in GTA VI.",
                         "While locked, move in GTA VI with the left stick and look around with the right. The D-pad stays in Digamma."},
-        [MUTE] = {"Play through the default Windows audio device.",
-                  "Silence the cartridge while keeping game audio available outside Digamma."},
+        [MUTE] = {"Left and right adjust Digamma in 5% steps. Press A or Enter to mute. GTA VI keeps its own volume.",
+                  "Press A or Enter to restore the previous volume. Right starts at 5%."},
         [BACKEND] = {"Use installed libretro cores, with built-in fallbacks. Switching closes the game and uses separate saves.",
                      "Use Digamma's original cores. Switching closes the game and uses separate saves."}
     };
@@ -385,7 +401,11 @@ static void settings_view(const struct ui *u)
         COLORREF ink = active ? look->on_focus : look->text;
         badge(51,y,-1,i == MUTE && u->prefs[MUTE] ? MUTED : icons[i],active,colors[i]);
         int w;
-        if (i == THEME) {
+        if (i == MUTE) {
+            label(82,y-18,100,36,BODY,ink,names[i],DT_LEFT);
+            volume_slider(u,198,y,118,active ? ink : look->accent);
+            continue;
+        } else if (i == THEME) {
             const wchar_t *name = pc_skin_get(u->prefs[i])->name;
             SIZE size = {0};
             SelectObject(dc,face[SMALL]);
@@ -408,7 +428,10 @@ static void settings_view(const struct ui *u)
         skin_picker(u->prefs[THEME]);
     } else {
         label(27,539,365,28,MONO,look->accent,"ABOUT THIS SETTING",DT_LEFT);
-        label(27,572,370,82,SMALL,look->secondary,notes[u->cursor][u->prefs[u->cursor]],DT_WORDBREAK);
+        const char *note = u->cursor == SPEED ?
+            "Hold R3 or Tab to speed up. Release to restore normal speed and audio." :
+            notes[u->cursor][u->prefs[u->cursor]];
+        label(27,572,370,82,SMALL,look->secondary,note,DT_WORDBREAK);
     }
 }
 
@@ -446,12 +469,110 @@ static void shelf_view(const struct ui *u)
     label(25,599,382,59,MONO,look->secondary,file,DT_WORDBREAK | DT_EDITCONTROL | DT_END_ELLIPSIS);
 }
 
+/* Both the skin viewport and the slot previews use nearest-neighbor scaling. */
+static void blit_game(uint8_t *dst, int stride, int width, int height,
+                      struct digamma_video v, int integer)
+{
+    if (!v.rgba || !v.width || !v.height || v.pitch < 4*(size_t)v.width) return;
+    double scale = (double)width/v.width;
+    if (scale*v.height > height) scale = (double)height/v.height;
+    if (integer && scale >= 1) scale = (int)scale;
+    int w = (int)(v.width*scale+0.5), h = (int)(v.height*scale+0.5);
+    if (!w || !h) return;
+    int x0 = (width-w)/2, y0 = (height-h)/2;
+    unsigned offset[PC_WIDTH];
+    for (int x = 0; x < w; ++x) offset[x] = 4*((2*x+1)*v.width / (2*w));
+    for (int y = 0; y < h; ++y) {
+        const uint8_t *src = v.rgba + ((2*y+1)*v.height / (2*h))*v.pitch;
+        uint8_t *out = dst + ((y+y0)*stride+x0)*4;
+        for (int x = 0; x < w; ++x, out += 4) {
+            const uint8_t *p = src + offset[x];
+            out[0] = p[2]; out[1] = p[1]; out[2] = p[0]; out[3] = 255;
+        }
+    }
+}
+
+static void tool_panel(int y, int h, int selected)
+{
+    if (is_glass(style)) lens(17,y,398,h,16,selected);
+    else if (is_coast(style)) coast_panel(17,y,398,h,15,selected);
+    else round_box(17,y,398,h,14,selected ? look->focus : look->panel);
+}
+
+static void tools_view(const struct ui *u)
+{
+    heading("Game tools",digamma_rom_basename(u->loaded));
+    for (int slot = 0; slot <= 3; ++slot) {
+        int y = 145 + slot*86, active = u->tool == slot;
+        COLORREF ink = active ? look->on_focus : look->text;
+        COLORREF sub = active ? ink : look->secondary;
+        char stamp[32], title[24];
+        uint8_t preview[PC_STATE_WIDTH*PC_STATE_HEIGHT*4];
+        int filled = !pc_state_preview(slot,preview,stamp,sizeof stamp);
+        tool_panel(y,72,active);
+        if (filled) {
+            GdiFlush();
+            struct digamma_video v = {preview, PC_STATE_WIDTH, PC_STATE_HEIGHT, PC_STATE_WIDTH*4};
+            blit_game(pixels + 8*((y+8)*PC_WIDTH+28),PC_WIDTH,168,112,v,0);
+        } else {
+            round_box(28,y+8,84,56,8,active ? look->key : look->background);
+            mobile_glyph(70,y+36,slot ? CART : RESUME,look->accent);
+        }
+        snprintf(title,sizeof title,"Save slot %d",slot);
+        label(128,y+7,242,29,BODY,ink,slot ? title : "Quick Resume",DT_LEFT);
+        const char *detail = filled ? stamp : slot ? "Empty" : "No automatic save yet";
+        if (!pc_state_available()) detail = "Unavailable for this core";
+        if (active && u->confirm) detail = u->confirm == 1 ? "Replace this save?" : "Restore this save?";
+        else if (active && u->feedback[0]) detail = u->feedback;
+        label(128,y+36,260,28,SMALL,sub,detail,DT_LEFT);
+        if (active) chevron(385,y+36,1,ink);
+    }
+    static const char *names[] = {"Volume","Fast-forward"};
+    static const enum symbol icons[] = {SPEAKER,FORWARD};
+    for (int i = TOOL_VOLUME; i < TOOL_COUNT; ++i) {
+        int y = 493+(i-TOOL_VOLUME)*72, active = u->tool == i;
+        COLORREF ink = active ? look->on_focus : look->text;
+        tool_panel(y,56,active);
+        mobile_glyph(46,y+28,i == TOOL_VOLUME && u->prefs[MUTE] ? MUTED : icons[i-TOOL_VOLUME],
+                     active ? ink : look->accent);
+        label(70,y+8,165,40,BODY,ink,names[i-TOOL_VOLUME],DT_LEFT);
+        if (i == TOOL_VOLUME) volume_slider(u,188,y+28,136,active ? ink : look->accent);
+        else {
+            char speed[12];
+            snprintf(speed,sizeof speed,"%ux",fast_factor(u));
+            label(233,y+8,132,40,SMALL,active ? ink : look->secondary,speed,DT_RIGHT);
+            chevron(383,y+28,1,active ? ink : look->faint);
+            if (active) chevron(350-measure(speed,SMALL),y+28,-1,ink);
+        }
+    }
+    if (is_glass(style)) lens(13,657,406,98,24,0);
+    else if (is_coast(style)) coast_panel(13,657,406,98,20,0);
+    else box(23,657,386,1,0,look->line);
+    int pad = u->pad;
+    if (u->tool <= SLOT_THREE) {
+        cap(25,675,pad ? "A" : "Enter",u->confirm == 2 ? "Confirm load" : "Load state");
+        if (u->tool != SLOT_AUTO)
+            cap(220,675,pad ? "X" : "S",u->confirm == 1 ? "Confirm save" : "Save state");
+        else cap(220,675,pad ? "R3" : "Tab","Fast-forward");
+    } else {
+        cap(25,675,pad ? "Left / Right" : "< / >","Adjust");
+        if (u->tool == TOOL_VOLUME) cap(220,675,pad ? "A" : "Enter",u->prefs[MUTE] ? "Unmute" : "Mute");
+        else cap(220,675,pad ? "R3" : "Tab","Hold in game");
+    }
+    cap(25,715,pad ? "D-pad" : "Up / Down","Move");
+    cap(220,715,pad ? "B" : "Backspace",u->confirm ? "Cancel" : "Resume");
+}
+
 static void menu_view(const struct ui *u)
 {
     if (is_glass(style)) make_glass(style == LIQUID_GLASS_DARK);
     if (is_coast(style)) coast_background();
     else if (is_glass(style) && glass) memcpy(pixels,glass->full,sizeof glass->full);
     else box(0,0,432,768,0,look->background);
+    if (u->tools) {
+        tools_view(u);
+        return;
+    }
     if (u->page == HOME) home_view(u);
     else if (u->page == SETTINGS) settings_view(u);
     else shelf_view(u);
@@ -466,27 +587,16 @@ static void play_view(const struct ui *u, struct digamma_video v)
     uint32_t *screen = (uint32_t *)pixels;
     for (int i = 0; i < unframed*PC_WIDTH; ++i) screen[i] = 0xff000000;
     if (skin->art) memcpy(screen + unframed*PC_WIDTH,skin->art,area->art_height*PC_WIDTH*4);
-    if (v.rgba && v.width && v.height && v.pitch >= 4*v.width) {
-        double scale = (double)area->w/v.width;
-        if (scale*v.height > area->h) scale = (double)area->h/v.height;
-        if (u->prefs[SCALING] && scale >= 1) scale = (int)scale;
-        int w = (int)(v.width*scale+0.5), h = (int)(v.height*scale+0.5);
-        int x0 = area->x+(area->w-w)/2, y0 = area->y+(area->h-h)/2;
-        /* Nearest-neighbor gameplay. Never resample the controls or bezel. */
-        unsigned source_x[PC_WIDTH];
-        for (int x = 0; x < w; ++x) source_x[x] = 4 * ((2*x+1)*v.width / (2*w));
-        for (int y = 0; y < h; ++y) {
-            const uint8_t *src = v.rgba + ((2*y+1)*v.height / (2*h))*v.pitch;
-            uint8_t *dst = pixels + ((y+y0)*PC_WIDTH+x0)*4;
-            for (int x = 0; x < w; ++x, dst += 4) {
-                const uint8_t *p = src + source_x[x];
-                dst[0] = p[2]; dst[1] = p[1]; dst[2] = p[0]; dst[3] = 255;
-            }
-        }
+    blit_game(pixels + (area->y*PC_WIDTH + area->x)*4,PC_WIDTH,area->w,area->h,v,u->prefs[SCALING]);
+    if (u->fast || u->feedback[0]) {
+        char speed[24];
+        snprintf(speed,sizeof speed,">>  %ux",fast_factor(u));
+        int w = u->fast ? 94 : 176;
+        round_box(216-w/2,599,w,40,17,INK(0x101824));
+        label(216-w/2,599,w,40,BRAND,INK(0x82f3d1),u->fast ? speed : u->feedback,DT_CENTER);
     }
     if (u->pad_hint && !u->help) {
         int unlocked = u->pad_shortcuts;
-        int genesis = digamma_rom_section(u->loaded) == DIGAMMA_SECTION_GENESIS;
         COLORREF accent = unlocked ? INK(0xffd38a) : INK(0x82f3d1);
         round_box(22,650,388,97,20,INK(0x526076));
         round_box(23,651,386,95,19,INK(0x101824));
@@ -495,10 +605,10 @@ static void play_view(const struct ui *u, struct digamma_video v)
               unlocked ? "Controller shortcuts on" :
               u->phone_host && u->prefs[GTA_STICKS] ? "Buttons locked  /  GTA sticks on" :
               "Controller locked to game",DT_LEFT);
-        label(81,684,314,25,SMALL,INK(0xf4f7ff),unlocked ? "RB = Start     LT = Sound" :
-              genesis ? "Menu = Start     View = Mode" : "Menu = Start     View = Select",DT_LEFT);
+        label(81,684,314,25,SMALL,INK(0xf4f7ff),unlocked ? "RB Start    L3 + LT Sound" :
+              "LT  Game tools     R3  Fast-forward",DT_LEFT);
         label(81,709,314,25,SMALL,INK(0xf4f7ff),
-              unlocked ? "R3 Back    L3 Help    L3 + R3 Lock" : "Press L3 + R3 to unlock shortcuts",DT_LEFT);
+              unlocked ? "Tap R3 Back   L3 Help   L3 + R3 Lock" : "Press L3 + R3 to unlock shortcuts",DT_LEFT);
     }
     if (!u->help) return;
     int section = digamma_rom_section(u->loaded);
@@ -520,21 +630,25 @@ static void play_view(const struct ui *u, struct digamma_video v)
     cap(221,508,pad ? "D-pad" : "Arrows","Move");
     cap(31,546,locked ? "Menu" : pad ? "Menu / RB" : "Enter","Start");
     cap(221,546,pad ? "View" : "Shift",section == DIGAMMA_SECTION_GENESIS ? "Mode" : "Select");
-    if (locked) cap(31,584,"L3 + R3","Unlock");
+    if (locked) {
+        cap(31,584,"L3 + R3","Unlock");
+        cap(221,584,"LT","Game tools");
+    }
     else {
-        cap(31,584,pad ? "R3" : "Backspace","Back");
-        cap(221,584,pad ? "L2 / LT" : "M",u->prefs[MUTE] ? "Unmute" : "Mute");
+        cap(31,584,pad ? "Tap R3" : "Backspace","Back");
+        cap(221,584,pad ? "L3 + LT" : "M",u->prefs[MUTE] ? "Unmute" : "Mute");
     }
     if (section == DIGAMMA_SECTION_GENESIS) {
         cap(31,622,locked ? "RB" : pad ? "X" : "A","C");
-        cap(221,622,locked ? "X/Y/LB" : pad ? "LB/RT/Y" : "Q/W/S","X / Y / Z");
+        cap(221,622,locked ? "X/Y/LB" : pad ? "LB/LT/Y" : "Q/W/S","X / Y / Z");
     } else {
         if (section == DIGAMMA_SECTION_GBA || section == DIGAMMA_SECTION_SNES)
-            cap(31,622,locked ? "LB / RB" : pad ? "LB / RT" : "Q / W","L / R");
+            cap(31,622,locked ? "LB / RB" : pad ? "LB / LT" : "Q / W","L / R");
         if (section == DIGAMMA_SECTION_SNES) cap(221,622,pad ? "X / Y" : "A / S","X / Y");
     }
     round_box(31,682,370,47,10,look->panel);
-    label(31,682,370,47,SMALL,look->accent,pad && !locked ? "Release L3 to play" : "Release F1 to play",DT_CENTER);
+    label(31,682,370,47,SMALL,look->accent,pad && !locked ? "Release L3 to play" :
+          pad ? "R3  Fast-forward     F1  Resume" : "F2  Game tools     Tab  Fast-forward",DT_CENTER);
 }
 
 const uint8_t *view_draw(const struct ui *u, struct digamma_video video)
@@ -542,7 +656,7 @@ const uint8_t *view_draw(const struct ui *u, struct digamma_video video)
     style = u->prefs[MENU_STYLE] < MENU_STYLES ? u->prefs[MENU_STYLE] : IPHONE;
     face = fonts[is_glass(style)];
     look = &palettes[style];
-    if (u->page == PLAY) play_view(u, video);
+    if (u->page == PLAY && !u->tools) play_view(u, video);
     else menu_view(u);
     if (u->notice[0]) {
         box(19,535,394,126,12,look->warning);

@@ -16,6 +16,15 @@ static struct {
     int16_t previous[2];
 } sound;
 
+/* Apply gain to this player's PCM only, including resampled mono sources.
+ * Keep it across output restarts for pause, state loads and fast-forward. */
+static int volume_percent = 100;
+
+void pc_sound_volume(unsigned percent)
+{
+    volume_percent = percent > 100 ? 100 : (int)percent;
+}
+
 void pc_sound_stop(void)
 {
     if (!sound.device) return;
@@ -59,8 +68,8 @@ static int append(int16_t left, int16_t right)
     unsigned index = (sound.next + sound.staged) % BLOCKS;
     /* The driver owns queued blocks. Drop excess audio if the emulator bursts. */
     if (!sound.used && queued(index)) return 0;
-    sound.pcm[index][sound.used][0] = left;
-    sound.pcm[index][sound.used][1] = right;
+    sound.pcm[index][sound.used][0] = (int16_t)(left * volume_percent / 100);
+    sound.pcm[index][sound.used][1] = (int16_t)(right * volume_percent / 100);
     if (++sound.used < FRAMES) return 1;
     sound.used = 0;
 

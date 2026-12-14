@@ -49,12 +49,15 @@ static int pad_api(struct pad_api *api)
            api->mapping && api->add && api->release;
 }
 
-/* Copy only analog-to-stick bindings. Keep SDL's axis numbers, split axes
- * and inversion. A button or hat bound to a stick must stay quiet. */
-static int stick_axis(const char *field)
+/* Both locks leave RT with GTA. Optionally leave the sticks there too.
+ * Preserve axis numbers, split axes and inversion, but keep button and
+ * hat bindings quiet even if the user assigned them to a gamepad axis. */
+static int routed_axis(const char *field, enum pad_route route)
 {
     if (*field == '+' || *field == '-') ++field;
-    if (!strncmp(field,"leftx:",6) || !strncmp(field,"lefty:",6)) field += 6;
+    if (!strncmp(field,"righttrigger:",13)) field += 13;
+    else if (route != PAD_STICKS) return 0;
+    else if (!strncmp(field,"leftx:",6) || !strncmp(field,"lefty:",6)) field += 6;
     else if (!strncmp(field,"rightx:",7) || !strncmp(field,"righty:",7)) field += 7;
     else return 0;
     if (*field == '+' || *field == '-') ++field;
@@ -74,9 +77,9 @@ static int apply_route(const struct pad_api *api, const char *original, enum pad
     if (!filtered) return 0;
     size_t used = fields-original;
     memcpy(filtered,original,used);
-    while (route == PAD_STICKS && *fields) {
+    while (*fields) {
         size_t len = strcspn(fields,",");
-        if (stick_axis(fields)) {
+        if (routed_axis(fields,route)) {
             memcpy(filtered+used,fields,len);
             used += len;
             filtered[used++] = ',';

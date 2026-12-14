@@ -150,8 +150,9 @@ def test(builder):
     with TemporaryDirectory(dir=out) as saves:
         run(executable("multisystem", "tests/multisystem_test.c"), roms, saves)
     retro = builder.link(out / "retro.exe", [
-        builder.compile("pc/retro_test.c"), builder.compile("pc/retro.c"), library,
-    ])
+        builder.compile("pc/retro_test.c"), builder.compile("pc/retro.c"),
+        builder.compile("pc/states.c"), library,
+    ], ["-lbcrypt"])
     # bsnes writes its own saves under the frontend's SAVE_DIRECTORY on unload.
     # Keep tests isolated from real saves and any custom firmware in the app.
     with TemporaryDirectory(dir=out) as scratch:

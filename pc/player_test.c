@@ -47,8 +47,10 @@ static void check_gamepad(void)
     held.bLeftTrigger++;
     CHECK(buttons_held(&held));
     held.bLeftTrigger = 0;
-    held.bRightTrigger++;
-    CHECK(buttons_held(&held));
+    for (int level = 0; level <= 255; ++level) {
+        held.bRightTrigger = (BYTE)level;
+        CHECK(!buttons_held(&held));
+    }
 
     static const struct { WORD buttons; unsigned expected; } cases[] = {
         {0, 0},
@@ -71,7 +73,7 @@ static void check_gamepad(void)
         {XINPUT_GAMEPAD_Y, PAD_Y, REFRESH, FB_DIGAMMA_L3, FB_DIGAMMA_R2, FB_DIGAMMA_L3},
         {XINPUT_GAMEPAD_LEFT_SHOULDER, PAD_LB, FB_DIGAMMA_L2, FB_DIGAMMA_L2, FB_DIGAMMA_L3, FB_DIGAMMA_L2},
         {XINPUT_GAMEPAD_RIGHT_SHOULDER, PAD_RB, DIGAMMA_START, FB_DIGAMMA_R2, FB_DIGAMMA_TRIANGLE, DIGAMMA_START},
-        {0, PAD_RT, FB_DIGAMMA_R2, 0, 0, FB_DIGAMMA_R2},
+        {0, PAD_LT, TOGGLE_AUDIO, 0, 0, FB_DIGAMMA_R2},
     };
     for (enum screen page = HOME; page <= PLAY; ++page) {
         for (size_t i = 0; i < sizeof cases / sizeof *cases; ++i) {
@@ -79,7 +81,7 @@ static void check_gamepad(void)
             check_axes(p, page, cases[i].expected);
         }
         for (size_t i = 0; i < sizeof profiles / sizeof *profiles; ++i) {
-            XINPUT_GAMEPAD p = {.wButtons = profiles[i].button, .bRightTrigger = profiles[i].button ? 0 : 150};
+            XINPUT_GAMEPAD p = {.wButtons = profiles[i].button, .bLeftTrigger = profiles[i].button ? 0 : 150, .bRightTrigger = 255};
             unsigned expected = page == PLAY ? profiles[i].play : profiles[i].menu;
             check_axes(p, page, expected);
             if (page != PLAY) continue;
@@ -97,16 +99,15 @@ static void check_gamepad(void)
         p.wButtons = XINPUT_GAMEPAD_B;
         CHECK(gamepad_input(&p, page) == (page == PLAY ? DIGAMMA_B : BACK));
         unsigned lt = page == PLAY ? PAD_LT : TOGGLE_AUDIO;
-        unsigned rt = page == PLAY ? PAD_RT : FB_DIGAMMA_R2;
         p = (XINPUT_GAMEPAD){.bLeftTrigger = 149, .bRightTrigger = 149};
         CHECK(gamepad_input(&p, page) == 0);
         p.bRightTrigger = 150;
-        CHECK(gamepad_input(&p, page) == rt);
+        CHECK(gamepad_input(&p, page) == 0);
         p.bRightTrigger = 149;
         p.bLeftTrigger = 150;
         CHECK(gamepad_input(&p, page) == lt);
         p.bLeftTrigger = p.bRightTrigger = 255;
-        CHECK(gamepad_input(&p, page) == (lt | rt));
+        CHECK(gamepad_input(&p, page) == lt);
     }
 }
 
@@ -117,10 +118,10 @@ static int step(unsigned held)
     image = NULL;
     int result = tick(now, held, &image);
     CHECK(!audio && (result <= 0 || image));
-    if (ui.page != PLAY || ui.pad_shortcuts) CHECK(controller_route() == PAD_NORMAL);
-    else CHECK(controller_route() == (ui.prefs[GTA_STICKS] ? PAD_STICKS : PAD_QUIET));
-    if (result > 0)
-        CHECK(result == (ui.page == PLAY && !ui.pad_shortcuts ? FRAME_PAD_LOCKED : 1));
+    int locked = ui.page == PLAY && (!ui.pad_shortcuts || ui.tools);
+    CHECK(controller_route() == (!locked ? PAD_NORMAL :
+          ui.prefs[GTA_STICKS] && !ui.tools ? PAD_STICKS : PAD_QUIET));
+    if (result > 0) CHECK(result == (locked ? FRAME_PAD_LOCKED : 1));
     return result > 0 ? 1 : result;
 }
 
@@ -130,6 +131,15 @@ static void press(unsigned keys)
     CHECK(step(keys) == 1);
 }
 
+static void open_test_settings(void)
+{
+    CHECK(ui.page == HOME && !ui.cursor);
+    press(DIGAMMA_UP);
+    if (ui.cursor == SYSTEMS+1) press(DIGAMMA_UP); /* Quick Resume */
+    CHECK(ui.cursor == SYSTEMS);
+    press(CONFIRM);
+}
+
 static void check_menu_preferences(void)
 {
     /* Use the scratch settings path initialized by the preceding player run. */
@@ -137,9 +147,8 @@ static void check_menu_preferences(void)
     CHECK(!digamma_replace_save(settings, old_style, sizeof old_style));
     CHECK(init() && lock != INVALID_HANDLE_VALUE);
     CHECK(!memcmp(ui.prefs,old_style,sizeof old_style) && !ui.prefs[GTA_STICKS]);
-    press(DIGAMMA_UP);
-    press(CONFIRM);
-    for (int i = 0; i < 3; ++i) press(DIGAMMA_UP);
+    open_test_settings();
+    for (int i = 0; i < 4; ++i) press(DIGAMMA_UP);
     CHECK(ui.page == SETTINGS && ui.cursor == GTA_STICKS);
     press(CONFIRM);
     CHECK(ui.prefs[GTA_STICKS] && controller_route() == PAD_NORMAL);
@@ -157,10 +166,9 @@ static void check_menu_preferences(void)
     CHECK(!memcmp(original, legacy, sizeof legacy));
 
     CHECK(step(0) == 1);
-    press(DIGAMMA_UP);
-    press(CONFIRM);
+    open_test_settings();
     CHECK(ui.page == SETTINGS);
-    static const int order[] = {MENU_STYLE, THEME, SCALING, VIDEO, SWAP, GTA_STICKS, MUTE, BACKEND};
+    static const int order[] = {MENU_STYLE, THEME, SCALING, VIDEO, SWAP, GTA_STICKS, SPEED, MUTE, BACKEND};
     for (int i = 0; i < OPTIONS; ++i) {
         CHECK(ui.cursor == order[i] && (int)option_at_row(i) == order[i]);
         press(DIGAMMA_DOWN);
@@ -178,8 +186,7 @@ static void check_menu_preferences(void)
         CHECK(init() && lock != INVALID_HANDLE_VALUE);
         CHECK(ui.prefs[MENU_STYLE] == styles[i % MENU_STYLES]);
         CHECK(!memcmp(ui.prefs, legacy, sizeof legacy));
-        press(DIGAMMA_UP);
-        press(CONFIRM);
+        open_test_settings();
         CHECK(ui.page == SETTINGS && ui.cursor == MENU_STYLE);
     }
     for (int i = MENU_STYLES-1; i >= VICE_PINK; --i) {
@@ -200,8 +207,7 @@ static void check_menu_preferences(void)
         CHECK(ui.prefs[THEME] == cycle[i % SKIN_COUNT] && ui.prefs[MENU_STYLE] == VICE_PINK);
         CHECK(!memcmp(ui.prefs+1, legacy+1, sizeof legacy-1));
         CHECK(step(0) == 1);
-        press(DIGAMMA_UP);
-        press(CONFIRM);
+        open_test_settings();
         press(DIGAMMA_DOWN);
         CHECK(ui.page == SETTINGS && ui.cursor == THEME);
         if (i == SKIN_COUNT) break;
@@ -240,7 +246,11 @@ static void check_gba_profile(int shortcuts)
     p.wButtons = XINPUT_GAMEPAD_LEFT_SHOULDER;
     CHECK(gba_color(p) == 7);               /* White, L. */
     p = (XINPUT_GAMEPAD){.bRightTrigger = 255};
-    CHECK(gba_color(p) == (shortcuts ? 2 : 4)); /* Green, R or red, idle. */
+    CHECK(gba_color(p) == 4 && !ui.fast); /* GTA throttle only. */
+    if (shortcuts) {
+        p.bLeftTrigger = 255;
+        CHECK(gba_color(p) == 2 && !ui.tools && !ui.fast); /* Green, R. */
+    }
     p = (XINPUT_GAMEPAD){.wButtons = XINPUT_GAMEPAD_RIGHT_SHOULDER};
     CHECK(gba_color(p) == (shortcuts ? 6 : 2));
 
@@ -256,7 +266,7 @@ static void check_gba_profile(int shortcuts)
 
 static void check_pad_shortcuts(void)
 {
-    static const unsigned locked[] = {0, PAD_L3, 0, PAD_R3, 0, PAD_LT, 0};
+    static const unsigned locked[] = {0, PAD_L3, 0, PAD_R3, 0};
     for (size_t i = 0; i < sizeof locked / sizeof *locked; ++i) {
         CHECK(step(locked[i]) >= 0 && ui.page == PLAY && !ui.pad_shortcuts);
         CHECK(!ui.help && ui.prefs[MUTE]);
@@ -293,7 +303,14 @@ static void check_pad_shortcuts(void)
     CHECK(step(0) >= 0 && ui.page == PLAY);
     CHECK(step(both) >= 0 && ui.pad_shortcuts && step(0) >= 0);
 
-    /* R3 acts on release. Held B becomes Back in the library but must not fire. */
+    /* A long press must never become Back on release, even with the throttle down. */
+    p.bRightTrigger = 255;
+    XINPUT_GAMEPAD boost = {.wButtons=XINPUT_GAMEPAD_RIGHT_THUMB, .bRightTrigger=255};
+    CHECK(step(gamepad_input(&boost, PLAY)) >= 0 && !ui.fast);
+    now += .30;
+    CHECK(step(gamepad_input(&boost, PLAY)) == 1 && ui.fast);
+    CHECK(step(gamepad_input(&p, PLAY)) == 1 && ui.page == PLAY && !ui.fast);
+    /* A short R3 acts on release. Held B must not fire a second Back. */
     p.wButtons |= XINPUT_GAMEPAD_RIGHT_THUMB;
     CHECK(step(gamepad_input(&p,ui.page)) >= 0 && ui.page == PLAY);
     p.wButtons = XINPUT_GAMEPAD_B;
@@ -528,8 +545,7 @@ static void check_custom_skins(const char *directory)
     } while (FindNextFileW(search, &file));
     CHECK(GetLastError() == ERROR_NO_MORE_FILES && FindClose(search));
 
-    press(DIGAMMA_UP);
-    press(CONFIRM);
+    open_test_settings();
     press(DIGAMMA_DOWN);
     CHECK(ui.page == SETTINGS && ui.cursor == THEME && pc_skin_count() == SKIN_COUNT+9);
     CHECK(!wcscmp(pc_skin_get(1)->name,L"Atomic Pink"));
@@ -593,6 +609,30 @@ static void check_custom_skins(const char *directory)
     CHECK(ui.prefs[THEME] == SKIN_COUNT+9);
     digamma_shutdown();
 
+    /* v0.4.3 stored its version byte where the speed now lives. */
+    struct custom_profile_v2 prev = {
+        .prefs = {[GTA_STICKS] = 1, [MENU_STYLE] = VICE_PINK_DARK}, .version = 2, .name = L"Surprise"
+    };
+    CHECK(sizeof prev == 530 && !digamma_replace_save(settings,(const uint8_t *)&prev,sizeof prev));
+    CHECK(init() && lock != INVALID_HANDLE_VALUE && step(0) == 1);
+    CHECK(ui.prefs[THEME] == SKIN_COUNT+9 && ui.prefs[GTA_STICKS]);
+    CHECK(ui.prefs[MENU_STYLE] == VICE_PINK_DARK && volume_level(&ui) == 100 && fast_factor(&ui) == 2);
+    open_test_settings();
+    press(DIGAMMA_UP);
+    press(DIGAMMA_UP);
+    CHECK(ui.cursor == MUTE);
+    press(DIGAMMA_LEFT);
+    CHECK(volume_level(&ui) == 95);
+    press(DIGAMMA_UP);
+    CHECK(ui.cursor == SPEED);
+    press(DIGAMMA_LEFT);
+    CHECK(fast_factor(&ui) == 8);
+    digamma_shutdown();
+    CHECK(init() && lock != INVALID_HANDLE_VALUE);
+    CHECK(ui.prefs[THEME] == SKIN_COUNT+9 && ui.prefs[GTA_STICKS]);
+    CHECK(ui.prefs[MENU_STYLE] == VICE_PINK_DARK && volume_level(&ui) == 95 && fast_factor(&ui) == 8);
+    digamma_shutdown();
+
     /* Read a v1 PNG profile, toggle GTA sticks, then verify both survive
      * the next scan without treating the old version byte as an opt-in. */
     struct custom_profile_v1 old = {
@@ -602,8 +642,7 @@ static void check_custom_skins(const char *directory)
     CHECK(init() && lock != INVALID_HANDLE_VALUE && step(0) == 1);
     CHECK(ui.prefs[THEME] == SKIN_COUNT+9 && !ui.prefs[GTA_STICKS]);
     CHECK(ui.prefs[MUTE] && ui.prefs[MENU_STYLE] == LIQUID_GLASS);
-    press(DIGAMMA_UP);
-    press(CONFIRM);
+    open_test_settings();
     for (int i = 0; i < 5; ++i) press(DIGAMMA_DOWN);
     CHECK(ui.cursor == GTA_STICKS && !ui.prefs[GTA_STICKS]);
     press(DIGAMMA_RIGHT);
@@ -716,6 +755,94 @@ static uint32_t sample(int y0)
     return hash;
 }
 
+static void check_game_tools(const char *directory, int builtin)
+{
+    CHECK(init() && lock != INVALID_HANDLE_VALUE);
+    ui.prefs[BACKEND] = builtin;
+    ui.prefs[MUTE] = 1;
+    ui.prefs[GTA_STICKS] = 1;
+    ui.prefs[VIDEO] = ui.prefs[SWAP] = ui.prefs[SPEED] = 0;
+    ui.pad = 1;
+    CHECK(step(0) == 1);
+    open_shelf(DIGAMMA_SECTION_GBA);
+    press(CONFIRM);
+    CHECK(ui.page == PLAY && step(0) == 1 && armed);
+    for (int i = 0; i < 12; ++i) CHECK(step(0) == 1);
+    int retro = ui.retro;
+    now += 31;
+    CHECK(step(0) == 1 && pc_state_exists(0));
+    CHECK(step(PAD_LT) == 1 && ui.tools && ui.tool == SLOT_ONE);
+    double frozen = next_frame;
+    for (int slot = SLOT_ONE; slot <= SLOT_THREE; ++slot) {
+        if (slot > SLOT_ONE) press(DIGAMMA_DOWN);
+        CHECK(ui.tool == slot);
+        press(PAD_X);
+        if (ui.confirm) press(PAD_X);
+        CHECK(pc_state_exists(slot) && !ui.confirm && !ui.notice[0]);
+        press(PAD_X);
+        CHECK(ui.confirm == 1);
+        press(DIGAMMA_B);
+        CHECK(!ui.confirm && ui.tools && next_frame == frozen);
+    }
+    press(DIGAMMA_DOWN);
+    CHECK(ui.tool == TOOL_VOLUME && !volume_level(&ui));
+    for (int i = 0; i < 13; ++i) press(DIGAMMA_RIGHT);
+    CHECK(volume_level(&ui) == 65);
+    snapshot(directory,"game-tools");
+    press(DIGAMMA_A);
+    CHECK(!volume_level(&ui));
+    press(CONFIRM);
+    CHECK(volume_level(&ui) == 65);
+    press(CONFIRM);
+    press(DIGAMMA_DOWN);
+    CHECK(ui.tool == TOOL_SPEED && fast_factor(&ui) == 2);
+    press(DIGAMMA_RIGHT);
+    CHECK(fast_factor(&ui) == 4);
+    press(DIGAMMA_B);
+    CHECK(ui.page == PLAY && !ui.tools && !armed);
+    CHECK(step(DIGAMMA_B) == 0 && !armed);
+    /* Full throttle does not obstruct the release gate or accelerate the game.
+     * Hold R3 to advance four frames per call while still driving in GTA. */
+    XINPUT_GAMEPAD driving = {.bRightTrigger=255};
+    CHECK(step(gamepad_input(&driving, PLAY)) == 1 && armed);
+    for (int i = 0; i < 20; ++i) CHECK(gba_sample(driving) == 4 && !ui.fast);
+    driving.wButtons = XINPUT_GAMEPAD_RIGHT_THUMB;
+    CHECK(gba_sample(driving) == 4 && !ui.fast);
+    now += .30;
+    driving.wButtons |= XINPUT_GAMEPAD_B;
+    CHECK(gba_sample(driving) == 5 && ui.fast && !audio);
+    driving.wButtons = XINPUT_GAMEPAD_RIGHT_THUMB;
+    CHECK(gba_sample(driving) == 4 && ui.fast);
+    driving.wButtons = 0;
+    CHECK(gba_sample(driving) == 4 && !ui.fast && ui.page == PLAY);
+    press(FAST_FORWARD);
+    CHECK(ui.fast);
+    press(OPEN_TOOLS);
+    CHECK(ui.tools && !ui.fast && ui.tool == SLOT_ONE);
+    press(FB_DIGAMMA_L3);
+    CHECK(ui.confirm == 1);
+    press(FB_DIGAMMA_L3);
+    CHECK(!ui.confirm && !ui.notice[0]);
+    press(DIGAMMA_A);
+    CHECK(ui.confirm == 2 && ui.tools);
+    press(CONFIRM);
+    CHECK(!ui.tools && !ui.notice[0] && !armed);
+    CHECK(step(0) == 1 && armed && !ui.fast);
+    digamma_shutdown();
+
+    CHECK(init() && lock != INVALID_HANDLE_VALUE && step(0) == 1);
+    CHECK(ui.recent[0] && ui.recent_retro == retro && !ui.loaded[0]);
+    CHECK(ui.prefs[MUTE] && ui.prefs[VOLUME] == 13 && fast_factor(&ui) == 4);
+    press(DIGAMMA_UP);
+    CHECK(ui.cursor == SYSTEMS+1);
+    press(CONFIRM);
+    CHECK(ui.page == PLAY && ui.retro == retro && !strcmp(ui.loaded,ui.recent));
+    CHECK(step(0) == 1 && armed && pc_state_exists(3));
+    digamma_shutdown();
+    printf("Slots, quick resume, volume and fast-forward passed with %s GBA.\n",
+           retro ? "preferred" : "built-in");
+}
+
 int main(int argc, char **argv)
 {
     check_gamepad();
@@ -824,6 +951,8 @@ int main(int argc, char **argv)
     digamma_shutdown();
     check_gba_controls(1);
     check_gba_controls(0);
+    check_game_tools(argv[1],1);
+    check_game_tools(argv[1],0);
     check_menu_preferences();
     check_custom_skins(argv[1]);
     puts("Player menus, release gates, themes, gameplay, suspend, saves and resume passed.");

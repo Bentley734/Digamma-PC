@@ -24,10 +24,21 @@ static void interpolation(void)
     assert(sound.pcm[0][4][0] == -1 && sound.pcm[0][4][1] == 1);
     assert(!memcmp(sound.pcm[0][5], stereo, sizeof stereo));
 
+    const int16_t limits[] = {INT16_MIN, INT16_MAX};
+    pc_sound_volume(50);
+    pc_sound_feed(limits,1,48000,2);
+    assert(sound.pcm[0][8][0] == -16384 && sound.pcm[0][8][1] == 16383);
+    pc_sound_volume(0);
+    pc_sound_feed(limits,1,48000,2);
+    assert(!sound.pcm[0][9][0] && !sound.pcm[0][9][1]);
+    pc_sound_volume(110);
+    pc_sound_feed(limits,1,48000,2);
+    assert(!memcmp(sound.pcm[0][10],limits,sizeof limits));
+
     int16_t silence[641] = {0};
     pc_sound_feed(silence, 210, 32093, 1);
     pc_sound_feed(silence, 431, 32093, 1);
-    assert(sound.staged * FRAMES + sound.used == 8 + (640 * RATE + 32092) / 32093);
+    assert(sound.staged * FRAMES + sound.used == 11 + (640 * RATE + 32092) / 32093);
     memset(&sound, 0, sizeof sound);
 }
 

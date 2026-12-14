@@ -6,7 +6,7 @@ Digamma runs on the 3D phone through VODKA's native mod loader. You can also run
 
 1. Put extracted cartridges in the folders under `%LOCALAPPDATA%\VODKA\mods\Digamma\roms`. For a portable VODKA installation use the equivalent path beside `vodka.exe`.
 2. Launch VODKA with native mods enabled. Open the phone in gameplay and select **Digamma**, or press **F11** with the phone open. Press **R** to refresh after adding games.
-3. Select a system, choose a cartridge and release the buttons. Hold **F1** for controls. **Backspace** returns to the library. **Resume game** continues the loaded cartridge. **Esc** closes the app.
+3. Select a system, choose a cartridge and release the buttons. Tap **LT** while locked or press **F2** for Game tools. Hold **R3** for fast-forward. **RT / R2** stays with GTA. Hold **F1** for controls. **Backspace** returns to the library. **Esc** closes the app.
 
 The Windows build targets VODKA 0.7.0 and game 1.0.2.1. It uses the [larp-phone-mod renderer](https://github.com/aaddrruuss/larp-phone-mod/tree/4406d43eea249800cb8f4a37fd61f701cab47ef3). No FruitBasket, VISE, ViceHook, WebView2, RetroArch application or external audio app is required for Digamma. If the icon is missing, check the VODKA mod list, reopen the phone, and check `digamma.log` beside `vodka.exe`. Unsupported game builds leave the phone integration off. Avoid running another mod that replaces the same phone screen.
 
@@ -56,11 +56,31 @@ Use the included portrait PNGs as templates. Lower control panels need black or 
 
 Digamma scans the top level of the folder for up to 248 PNGs. Each file must be at most 32 MiB, with 32–8192 pixels per side and at most 16 megapixels. Unreadable or unsupported images are skipped. If a copy was still in progress, press **R** or **Y** after it finishes.
 
+### Game tools
+
+Tap **LT** while locked or press **F2** to pause the cartridge and open Game tools. Use the D-pad or arrow keys to move. **B** or **Backspace** cancels a confirmation or returns to play.
+
+| Feature | How to use it |
+| --- | --- |
+| Save states | Choose slot 1, 2 or 3. Press **X** on the controller or **S** on the keyboard. Press again to confirm replacing an existing save. Each slot shows a screenshot and local time. |
+| Load a state | Select a slot and press **A** or **Enter** twice. Release the buttons to resume. |
+| Quick Resume | From the first row of the library, press **Up** and choose **Quick Resume** to continue the most recent game, even after restarting. To resume another cartridge, open it and load its Quick Resume slot in Game tools. |
+| Volume | Press left or right for 5% steps. Press **A** or **Enter** to mute or restore the last level. Only Digamma's sound changes. |
+| Fast-forward | Set 2×, 4× or 8×. During play, hold **R3** (click the right stick) or **Tab**. Release to return to normal speed and sound. Actual speed depends on the hardware and core. |
+
+Volume and fast-forward speed also appear in **Settings**. Both players remember these settings. A quick R3 tap only goes back when shortcuts are on. Releasing a long press resumes normal speed in either profile.
+
 ### Saves
+
+Each cartridge has a separate automatic slot. Digamma updates it about every 30 seconds of play, when you leave gameplay or hide the app, and on normal player shutdown. A forced exit can lose recent progress. The three manual slots stay untouched. During the same session the library's Quick Resume entry returns directly to the loaded game.
+
+The `states` folder beside the player holds the slots and last-game index. States depend on the cartridge filename, contents, library location and compatible core version. Keep the same ROM and core to load them. If you change cores, return to the original core for its slots. Use states from your own installation and keep regular in-game saves too.
 
 Save in the emulated game first. Digamma checks exposed battery RAM every five seconds, when you leave gameplay and on focus loss. Preferred cores use `saves/<filename>.srm` and an optional `.rtc`. Built-in cores retain Digamma's original `saves/<filename>.sav` format. The two sets are independent.
 
-bsnes manages its own `saves/<stem>.srm` file. Return to the library or close the phone app before quitting VODKA to flush it. Digamma restores the live session from memory after this flush. bsnes cannot report every filesystem error to the player. Avoid identical SNES stems. **Resume game** lasts only for the current session. Keep backups of important saves.
+Digamma preserves the battery RAM that cores expose when loading an older state. bsnes manages its own `saves/<stem>.srm` and loading an older state can also rewind its internal save. Return to the library or close the phone app before quitting VODKA to flush it. bsnes cannot report every filesystem error to the player. Avoid identical SNES stems and keep backups of important saves.
+
+Genesis Plus GX resets the controller bank during a restore. Software that sets it only at startup can read the wrong buttons afterward. Use the built-in Genesis core for those cartridges.
 
 ### Controls
 
@@ -72,21 +92,25 @@ bsnes manages its own `saves/<stem>.srm` file. Return to the library or close th
 | A / B | Z / X | A / B | A / B |
 | Start | Enter | Start / Menu | Start / Menu or RB |
 | Select or Genesis Mode | Shift | Select / View | Select / View |
-| GBA or SNES L / R | Q / W | LB / RB | LB / RT |
+| GBA or SNES L / R | Q / W | LB / RB | LB / LT |
 | SNES X / Y | A / S | X / Y | X / Y |
 | Genesis C | A | RB | X |
-| Genesis X / Y / Z | Q / W / S | X / Y / LB | LB / RT / Y |
+| Genesis X / Y / Z | Q / W / S | X / Y / LB | LB / LT / Y |
 | Switch controller profile | — | L3 + R3 | L3 + R3 |
 | Back from gameplay | Backspace | — | Tap R3 |
 | Pause and show controls | Hold F1 | — | Hold L3 |
-| Toggle sound | M | — | LT |
+| Open Game tools | F2 | LT | Use F2 |
+| Fast-forward | Hold Tab | Hold R3 | Hold R3 |
+| Toggle sound | M | — | Hold L3 and press LT |
 | Close | Esc | — | — |
 
 In menus, use the D-pad or arrows to navigate and change pages. **A** or **Enter** opens an item. **Y** or **R** refreshes the library or skins. **B** or **Backspace** goes back one level and closes Digamma from the main menu.
 
 **Settings → GTA sticks** is off by default. Turn it on to walk with the left stick and control the camera with the right stick in GTA VI while the controller is locked to Digamma. The setting saves automatically and applies when you start or resume a cartridge in VODKA. In both modes, the D-pad controls the cartridge and the emulator ignores analog movement.
 
-During locked play, Digamma keeps Xbox and standard SDL3 buttons, stick clicks and triggers from activating the phone. It stops pending controller vibration when the lock starts. The emulator still receives its controls through XInput and plays game audio normally. To restore phone input and feedback, press **L3 + R3** and release all buttons and triggers, or leave Digamma. Your system controller settings stay unchanged.
+**RT / R2 stays with GTA VI** in either profile and with either GTA sticks setting. It keeps its analog range. You can keep accelerating while opening Game tools or switching profiles. On a profile change, SDL may briefly reset a held trigger until the controller sends another sample.
+
+During locked play, Digamma keeps Xbox and standard SDL3 buttons, stick clicks and the left trigger from activating the phone. It stops pending controller vibration when the lock starts. The emulator still receives its controls through XInput and plays game audio normally. To restore phone input and feedback, press **L3 + R3** and release the buttons and the left trigger, or leave Digamma. Your system controller settings stay unchanged.
 
 PlayStation button names assume a controller mapped to XInput. Native DualSense input is unverified. Windows audio goes to the default playback device. Set the optional `DIGAMMA_KEY` environment variable to a function key before starting VODKA to override F11. Avoid VODKA's existing shortcuts.
 
@@ -111,7 +135,7 @@ The full build fetches the pinned GPL renderer and its locked Cargo dependencies
 
 Set `$env:DIGAMMA_TEST_SDL = "$env:LOCALAPPDATA\VODKA\SDL3.dll"` before `python build_pc.py --test` to include an isolated virtual controller test. It checks both GTA sticks settings, custom axis mappings, buttons, D-pad diagonals, triggers and vibration during lock, through reconnection and after release.
 
-The player suite generates original test cartridges under `build/pc/tests/roms` and checks the library, menus, installed cores, input, pixels, audio, preferences and saves with isolated data. Captured PNG frames are under `build/pc/tests`. The renderer tests work without launching the game. For local compatibility checks, set the following variables before the renderer test. Use the Agility setting only with a compatible 1.620 runtime.
+The player suite generates original test cartridges under `build/pc/tests/roms` and checks the library, menus, installed cores, input, pixels, audio, preferences and saves with isolated data. It checks state integrity, restoring after restart, speed controls and volume. Captured PNG frames are under `build/pc/tests`. The renderer tests work without launching the game. For local compatibility checks, set the following variables before the renderer test. Use the Agility setting only with a compatible 1.620 runtime.
 
 ```powershell
 $env:LARP_EXE = "$env:LOCALAPPDATA\VODKA\vodka.exe"

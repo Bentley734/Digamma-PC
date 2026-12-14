@@ -29,9 +29,9 @@ BUTTONS = ("a", "b", "x", "y", "back", "guide", "start", "leftstick", "rightstic
            "misc2", "misc3", "misc4", "misc5", "misc6")
 RAW = dict(zip(BUTTONS, (3, 0, 1, 2, *range(4, len(BUTTONS)))))
 AXES = ("leftx", "lefty", "rightx", "righty", "lefttrigger", "righttrigger")
-# Swap stick and trigger inputs and invert both vertical axes on the second pad.
+# Swap stick and trigger inputs and invert both vertical axes and RT.
 STANDARD = tuple((i, False) for i in range(len(AXES)))
-CUSTOM = ((4, False), (3, True), (5, False), (1, True), (0, False), (2, False))
+CUSTOM = ((4, False), (3, True), (5, False), (1, True), (0, False), (2, True))
 OFF, QUIET, STICKS = range(3)
 NEUTRAL = (0,) * len(AXES)
 CHORDS = [{v, h} for v in ("dpup", "dpdown") for h in ("dpleft", "dpright")]
@@ -81,8 +81,8 @@ def main(dll):
         return result
 
     def remap(mode=OFF):
-        bindings = {OFF: original, QUIET: "", STICKS: sticks}[mode]
-        check(mapping(device, ("*,Digamma Test," + bindings).encode()))
+        active = {OFF: original, QUIET: rt, STICKS: sticks + rt}[mode]
+        check(mapping(device, ("*,Digamma Test," + active).encode()))
 
     def lock_with_pulse(mode):
         pulses.clear()
@@ -118,8 +118,22 @@ def main(dll):
             for val in ((-32768, 32767) if i < 4 else (32767,)):
                 values = tuple(val if j == i else 0 for j in range(len(axes)))
                 send((), values)
-                allowed = mode == OFF or (mode == STICKS and i < 4)
+                allowed = mode == OFF or axis == "righttrigger" or (mode == STICKS and i < 4)
                 expect(f"{phase} moving {axis}", (), values if allowed else NEUTRAL)
+        if axes:
+            # Compare partial pulls with the original SDL response. A threshold
+            # or hardcoded physical axis would break acceleration while driving.
+            raw, inverted = axes[5]
+            send(())
+            response = []
+            for value in (-32768, -16384, 0, 8000, 16384, 23500, 32767, 11200, -32768):
+                check(set_axis(stick, raw, ~value if inverted else value))
+                update()
+                response.append(get_axis(pad, 5))
+            if phase == "before lock":
+                curves[product] = response
+            if len(set(response)) < 5 or response != curves[product]:
+                raise AssertionError(f"{phase} altered RT response on pad {product}: {response}")
         send(())
         expect(phase + " released")
         if mode and any(low or high for low, high in pulses):
@@ -142,17 +156,22 @@ def main(dll):
                 elif not buttons_held:
                     remap()
 
+        curves = {}
         # Replace the button-only pad while locked, then replug the analog pad
         # with the same GUID and a new instance ID, without resetting its map.
         for mode, product, replug in (
             (QUIET, 1, False), (QUIET, 2, False), (QUIET, 2, True),
             (STICKS, 3, False), (STICKS, 4, False), (STICKS, 4, True),
+            (QUIET, 5, False), (QUIET, 5, True),
         ):
             with ExitStack() as connection:
-                axes = {2: STANDARD, 4: CUSTOM}.get(product, ())
+                axes = {2: STANDARD, 4: CUSTOM, 5: STANDARD}.get(product, ())
                 bindings = [f"{axis}:a{raw}{'~' if inverted else ''},"
                             for axis, (raw, inverted) in zip(AXES, axes)]
+                if product == 5:
+                    bindings[5] = "righttrigger:+a5,"
                 sticks = "".join(bindings[:4])
+                rt = "".join(bindings[5:])
                 original = "".join(f"{key}:b{index}," for key, index in RAW.items())
                 original += "".join(bindings)
                 desc = VirtualJoystick(version=C.sizeof(VirtualJoystick), type=1, vendor=0xd16a,
@@ -166,7 +185,7 @@ def main(dll):
                 connection.callback(close_pad, pad)
                 stick = check(joystick(pad))
                 send(())
-                if not axes:
+                if not replug:
                     sweep("before lock")
                     lock_with_pulse(mode)
                 else:
@@ -180,11 +199,19 @@ def main(dll):
                     # Change the lock live while buttons, both sticks and both
                     # triggers are held. Polling again must retain the bindings.
                     motion = (12345, -23456, -13579, 24680, 32767, 32767)
-                    send({"a", "leftstick", "rightstick", "dpright"}, motion)
+                    held = {"a", "leftstick", "rightstick", "dpright"}
+                    send(held, motion)
+                    previous = mode
                     for current in (QUIET, STICKS, STICKS, QUIET, STICKS):
                         quiet(current, 1)
+                        # SDL resets trigger samples when a mapping changes.
+                        # A normal adapter poll must preserve a held trigger
+                        # even when the controller has not sent a new report.
+                        if current != previous or not dll:
+                            send(held, motion)
+                        previous = current
                         expect(f"held switch to {current}", (),
-                               motion[:4] + (0, 0) if current == STICKS else NEUTRAL)
+                               (motion[:4] if current == STICKS else NEUTRAL[:4]) + (0, 32767))
                 send({"a", "b", "x", "y", "dpdown", "dpright", "leftstick", "rightstick"})
                 quiet(OFF, 1)
                 expect("unlock while held")

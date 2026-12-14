@@ -17,7 +17,7 @@ sys.path.insert(0, str(ROOT))
 from pc.vodka.build import BASE, REV
 
 
-NAME = "Digamma-PC-v0.4.3"
+NAME = "Digamma-PC-v0.5.0"
 BUILD = ROOT / "build/pc"
 RELEASE = ROOT / "build/release"
 APP = "mods/Digamma/"
@@ -60,7 +60,7 @@ def indexed_source():
                                             ".gba", ".sfc", ".smc", ".nes", ".bin", ".gen", ".rpf"}):
                 raise ValueError(f"Unexpected file in source tree: {path}")
             files[entry.filename] = archive.read(entry)
-    for name in ("build_pc.py", "pc/package.py", "pc/vodka/phone.patch", "pc/vodka/player.rs"):
+    for name in ("build_pc.py", "icon.png", "theme_art.py", "pc/package.py", "pc/vodka/phone.patch", "pc/vodka/player.rs"):
         if name not in files:
             raise ValueError(f"Stage {name} before packaging")
     return files

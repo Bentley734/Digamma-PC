@@ -17,6 +17,12 @@ double pc_retro_frame_seconds(void);
 int pc_retro_save(void);
 /* Flush battery data at a pause boundary, including core-managed SNES saves. */
 int pc_retro_suspend(void);
+/* Each state is tied to the reporting core and its version. Flush exposed
+ * battery RAM with pc_retro_save() immediately before a restore. */
+const char *pc_retro_state_id(void);
+size_t pc_retro_state_size(void);
+int pc_retro_state_write(void *data, size_t size);
+int pc_retro_state_read(const void *data, size_t size);
 /* As with digamma_close(), call save first to retain changed battery RAM. */
 void pc_retro_close(void);
 

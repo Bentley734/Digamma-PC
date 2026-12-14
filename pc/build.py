@@ -10,6 +10,7 @@ from tempfile import TemporaryDirectory
 from PIL import Image
 
 from build_pc import ROOT, OUTPUT, run
+from theme_art import PHONE_ICON
 
 DATA = OUTPUT / "Digamma"
 PHONE = (864, 1536)
@@ -55,10 +56,11 @@ def skin_art(name):
 def resources(builder):
     assets = OUTPUT / "assets"
     assets.mkdir(exist_ok=True)
-    # Keep the RetroArch artwork from Digamma 0.3.3 for both Windows icons.
-    with Image.open(ROOT / "pc/retroarch.webp") as icon:
+    # The PC phone and PS5 launcher both use the full 256-pixel tile.
+    with Image.open(PHONE_ICON) as icon:
         icon = icon.convert("RGBA")
-        icon.save(assets / "app.ico", sizes=[(16, 16), (32, 32), (48, 48), (256, 256)])
+        sizes = [(side, side) for side in (16, 20, 24, 32, 40, 48, 64, 96, 128, 256)]
+        icon.save(assets / "app.ico", sizes=sizes)
         (assets / "icon.rgba").write_bytes(icon.resize((256, 256), Image.Resampling.LANCZOS).tobytes())
 
     def resource(name, entries):
@@ -86,9 +88,9 @@ def player(builder, test=False):
     art, icon = resources(builder)
     flags = ("-Wall", "-Wextra", "-Werror")
     parts = [builder.compile(f"pc/{source}.c", flags)
-             for source in ("view", "retro", "sound", "skins", "skin_png")]
+             for source in ("view", "retro", "sound", "skins", "skin_png", "states")]
     parts.extend([art, builder.cores()])
-    libs = ["-lgdi32", "-lwinmm", "-lxinput1_4", "-lole32", "-lwindowscodecs"]
+    libs = ["-lgdi32", "-lwinmm", "-lxinput1_4", "-lole32", "-lwindowscodecs", "-lbcrypt"]
     if test:
         out = OUTPUT / "tests"
         if os.environ.get("DIGAMMA_TEST_SDL"):
@@ -113,7 +115,7 @@ def player(builder, test=False):
             "custom-sp", "picker-custom", "picker-pink", "picker-purple", "picker-yellow"]
         for name in (*menus, *panels, *pickers, *drops, "sp-gb", "home", "library", "settings", "help",
                      "resume", "shelf", "empty", "cores", "purple", "pad-help", "notice", "theme-preview",
-                     "pad-locked", "pad-unlocked", "pad-sticks", "gta-sticks"):
+                     "pad-locked", "pad-unlocked", "pad-sticks", "gta-sticks", "game-tools"):
             frame = (out / (name + ".bgra")).read_bytes()
             if name in ("rayquaza-sp", "sp-gb"):
                 artwork = (OUTPUT / "assets/rayquaza-sp.bgra").read_bytes()

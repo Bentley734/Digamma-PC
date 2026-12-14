@@ -33,8 +33,8 @@ const char *pc_retro_name(enum digamma_section section)
     F(api_version) F(init) F(deinit) F(get_system_info) F(get_system_av_info) \
     F(set_environment) F(set_video_refresh) F(set_audio_sample) F(set_audio_sample_batch) \
     F(set_input_poll) F(set_input_state) F(set_controller_port_device) \
-    F(load_game) F(run) F(unload_game) F(get_memory_data) F(get_memory_size) \
-    F(serialize_size) F(serialize) F(unserialize)
+    F(load_game) F(run) F(unload_game) F(get_memory_data) F(get_memory_size)
+#define STATE_FUNCTIONS(F) F(serialize_size) F(serialize) F(unserialize)
 
 enum { MAX_ROM = 32 * 1024 * 1024, MAX_SAVE = 2 * 1024 * 1024, MAX_OPTIONS = 256 };
 
@@ -48,8 +48,12 @@ static struct {
     HMODULE module;
 #define DECLARE(name) __typeof__(&retro_##name) name;
     CORE_FUNCTIONS(DECLARE)
+    STATE_FUNCTIONS(DECLARE)
 #undef DECLARE
-    bool initialized, loaded, ran;
+    bool initialized, loaded, ran, restore_gba_ram;
+    char state_id[128];
+    size_t state_size;
+    uint64_t serialization_quirks;
     struct retro_game_info game;
     enum digamma_section section;
     char system_dir[DIGAMMA_PATH_CAP], save_dir[DIGAMMA_PATH_CAP], rom_path[DIGAMMA_PATH_CAP];
@@ -153,6 +157,11 @@ static bool environment(unsigned command, void *data)
     }
     case RETRO_ENVIRONMENT_SET_SYSTEM_AV_INFO: return timing(data);
     case RETRO_ENVIRONMENT_SET_GEOMETRY: return true; /* refresh supplies actual dimensions */
+    case RETRO_ENVIRONMENT_SET_SERIALIZATION_QUIRKS:
+        core.serialization_quirks = *(uint64_t *)data;
+        /* Use the standard, non-increasing buffer size contract. */
+        *(uint64_t *)data &= ~RETRO_SERIALIZATION_QUIRK_FRONT_VARIABLE_SIZE;
+        return true;
     default: return false;
     }
 }
@@ -227,6 +236,8 @@ static void sample(int16_t left, int16_t right)
 
 static void poll(void) {}
 
+static int restore_memory(const struct memory *memory, unsigned id);
+
 static int16_t input(unsigned port, unsigned device, unsigned index, unsigned id)
 {
     if (port || index || (device & RETRO_DEVICE_MASK) != RETRO_DEVICE_JOYPAD) return 0;
@@ -267,6 +278,12 @@ void pc_retro_frame(uint16_t keys)
     }
     core.run();
     core.ran = true;
+    /* mGBA defers copying serialized SRAM over the frontend's buffer
+     * until its first frame after a load. Preserve the newer battery. */
+    if (core.restore_gba_ram) {
+        core.restore_gba_ram = false;
+        restore_memory(&core.ram, RETRO_MEMORY_SAVE_RAM);
+    }
 }
 #undef PAD
 
@@ -320,6 +337,68 @@ int pc_retro_save(void)
     return ram || rtc ? -1 : 0;
 }
 
+const char *pc_retro_state_id(void) { return core.state_id; }
+
+size_t pc_retro_state_size(void)
+{
+    if (!core.loaded || !core.state_id[0] || !core.serialize_size ||
+        !core.serialize || !core.unserialize ||
+        (core.serialization_quirks & RETRO_SERIALIZATION_QUIRK_SINGLE_SESSION)) return 0;
+    /* mGBA shrinks its state after identifying the game's save type. Preserve
+     * the original capacity so that a cold restart accepts the same size. */
+    if (!core.state_size) core.state_size = core.serialize_size();
+    return core.state_size <= MAX_ROM ? core.state_size : 0;
+}
+
+static void silent_frame(void)
+{
+    digamma_audio_sink sink = audio_sink;
+    pc_retro_set_audio(NULL);
+    pc_retro_frame(0);
+    pc_retro_set_audio(sink);
+}
+
+int pc_retro_state_write(void *data, size_t size)
+{
+    if (!size || !data || size != pc_retro_state_size()) return -1;
+    if (core.serialize(data, size)) return 0;
+    /* A newly loaded SameBoy cartridge needs one frame before it can supply
+     * a rollback copy. Keep this initialization frame silent. */
+    if (core.ran || (core.section != DIGAMMA_SECTION_GB && core.section != DIGAMMA_SECTION_GBC))
+        return -1;
+    silent_frame();
+    return core.serialize(data, size) ? 0 : -1;
+}
+
+static int restore_memory(const struct memory *memory, unsigned id)
+{
+    if (!memory->size) return 0;
+    size_t size = core.get_memory_size(id);
+    void *data = core.get_memory_data(id);
+    if (!data || size > memory->size) return -1;
+    memcpy(data, memory->snapshot, size);
+    return 0;
+}
+
+int pc_retro_state_read(const void *data, size_t size)
+{
+    if (!size || !data || size != pc_retro_state_size()) return -1;
+    /* SameBoy remembers the previous frame's physical keys across a load.
+     * Release them before restoring, so a held button cannot leak through. */
+    if (core.pad && (core.section == DIGAMMA_SECTION_GB || core.section == DIGAMMA_SECTION_GBC))
+        silent_frame();
+    core.pad = 0;
+    bool ok = core.unserialize(data, size);
+    /* A core can move its save memory, or even restore it from the state.
+     * Re-query the pointers and keep the last flushed battery and clock. */
+    int ram = restore_memory(&core.ram, RETRO_MEMORY_SAVE_RAM);
+    int rtc = restore_memory(&core.rtc, RETRO_MEMORY_RTC);
+    core.restore_gba_ram = ok && core.section == DIGAMMA_SECTION_GBA && core.ram.size;
+    core.accumulated = core.sum[0] = core.sum[1] = 0;
+    core.ran = true;
+    return ok && !ram && !rtc ? 0 : -1;
+}
+
 int pc_retro_suspend(void)
 {
     if (pc_retro_save()) return -1;
@@ -328,6 +407,7 @@ int pc_retro_suspend(void)
 
     /* bsnes writes its own .srm on unload and exposes no save RAM. Keep the
      * live session in memory while the core flushes, then resume that state. */
+    if (!core.serialize_size || !core.serialize || !core.unserialize) return -1;
     size_t size = core.serialize_size();
     if (!size || size > MAX_ROM || GetFileAttributesA(core.rom_path) == INVALID_FILE_ATTRIBUTES)
         return -1;
@@ -415,10 +495,18 @@ int pc_retro_load(const char *data_dir, const char *rom_path, const char *save_p
     if (!core.name) return fail("Missing core function retro_" #name);
     CORE_FUNCTIONS(RESOLVE)
 #undef RESOLVE
+#define RESOLVE_OPTIONAL(name) core.name = (__typeof__(core.name))GetProcAddress(core.module, "retro_" #name);
+    STATE_FUNCTIONS(RESOLVE_OPTIONAL)
+#undef RESOLVE_OPTIONAL
     if (core.api_version() != RETRO_API_VERSION) return fail("Unsupported libretro version");
 
     struct retro_system_info info = {0};
     core.get_system_info(&info);
+    if (info.library_name && info.library_version) {
+        int count = snprintf(core.state_id, sizeof core.state_id, "%s / %s / %s",
+                             cores[section].file, info.library_name, info.library_version);
+        if (count < 0 || (size_t)count >= sizeof core.state_id) core.state_id[0] = 0;
+    }
     core.game.path = core.rom_path;
     if (!read_game(&core.game, info.need_fullpath)) return fail("Could not read cartridge (32 MiB maximum)");
     core.set_environment(environment);
@@ -441,5 +529,6 @@ int pc_retro_load(const char *data_dir, const char *rom_path, const char *save_p
     if (load_memory(&core.ram, RETRO_MEMORY_SAVE_RAM, save_path, "") ||
         load_memory(&core.rtc, RETRO_MEMORY_RTC, save_path, ".rtc"))
         return fail("Cannot read save or its size does not match the core");
+    pc_retro_state_size();
     return 0;
 }

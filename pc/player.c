@@ -5,6 +5,7 @@
 #include "retro.h"
 #include "save_file.h"
 #include "sound.h"
+#include "states.h"
 #include "skins.h"
 #include "vodka/quiet_pad.h"
 
@@ -19,8 +20,9 @@ enum {
     CONFIRM = 1 << 16, BACK = 1 << 17, REFRESH = 1 << 18, HELP = 1 << 19,
     TOGGLE_AUDIO = 1 << 20, EXIT_APP = 1 << 21,
     PAD_L3 = 1 << 22, PAD_R3 = 1 << 23, PAD_LT = 1 << 24,
-    PAD_X = 1 << 25, PAD_Y = 1 << 26, PAD_LB = 1 << 27, PAD_RB = 1 << 28, PAD_RT = 1 << 29,
-    PAD_PROFILE = PAD_X | PAD_Y | PAD_LB | PAD_RB | PAD_RT
+    PAD_X = 1 << 25, PAD_Y = 1 << 26, PAD_LB = 1 << 27, PAD_RB = 1 << 28,
+    PAD_PROFILE = PAD_X | PAD_Y | PAD_LB | PAD_RB | PAD_LT,
+    OPEN_TOOLS = 1u << 30, FAST_FORWARD = 1u << 31
 };
 
 static struct ui ui;
@@ -31,10 +33,14 @@ static HANDLE lock;
 static int initialized, visible, armed, dirty, audio, previous_page;
 static unsigned previous, edges;
 static double next_frame, next_save, next_video, repeat;
-static int pad_chord, pad_back_pending, genesis_pad;
+static int pad_chord, genesis_pad;
+static enum { R3_IDLE, R3_PENDING, R3_FAST } r3;
+static double r3_down;
 static unsigned pad_wait_release;
 static double hint_until;
-static const uint8_t choices[OPTIONS] = {SKIN_COUNT, 2, 2, 2, 2, 2, MENU_STYLES, 2};
+static const uint8_t choices[PREF_COUNT] = {SKIN_COUNT, 2, 2, 2, 2, 2, MENU_STYLES, 2, 3, VOLUME_STEPS+1};
+static double next_resume, feedback_until, tools_repeat;
+static int state_dirty;
 static double next_skin_scan;
 static double next_pad_scan;
 /* Keep the legacy byte profile for built-ins. The sorted position of a PNG
@@ -43,8 +49,12 @@ struct custom_profile_v1 {
     uint8_t prefs[7], version;
     wchar_t name[MAX_PATH];
 };
+struct custom_profile_v2 {
+    uint8_t prefs[8], version;
+    wchar_t name[MAX_PATH];
+};
 struct custom_profile {
-    uint8_t prefs[OPTIONS], version;
+    uint8_t prefs[PREF_COUNT], version;
     wchar_t name[MAX_PATH];
 };
 static wchar_t preferred_skin[MAX_PATH];
@@ -65,13 +75,19 @@ static void notice(const char *message)
 static void scan(void)
 {
     memset(ui.counts, 0, sizeof ui.counts);
+    ui.recent[0] = 0;
     if (digamma_rom_scan(&library, roms)) {
         library.count = 0;
         notice("Can't read the roms folder.");
         return;
     }
-    for (size_t i = 0; i < library.count; ++i)
+    char key[DIGAMMA_ROM_KEY_MAX+1] = {0};
+    int recent = !pc_state_recent(root,key,sizeof key,&ui.recent_retro);
+    for (size_t i = 0; i < library.count; ++i) {
         ++ui.counts[digamma_rom_section(library.names[i])];
+        if (recent && !strcmp(key,library.names[i])) strcpy(ui.recent,library.names[i]);
+    }
+    if (ui.page == HOME && !ui.loaded[0] && !ui.recent[0] && ui.cursor > SYSTEMS) ui.cursor = SYSTEMS;
     if (library.omitted) notice("Library full. Only the first 256 cartridges are listed.");
 }
 
@@ -87,36 +103,36 @@ static void open_shelf(int section)
 
 static void load_preferences(void)
 {
-    uint8_t data[OPTIONS] = {0};
-    int status = digamma_read_save(settings,data,sizeof data);
-    /* Older built-in profiles lack the sticks option and sometimes style. */
-    if (status == GB_CORE_LOAD_SAVE_FORMAT)
-        status = digamma_read_save(settings,data,GTA_STICKS);
-    if (status == GB_CORE_LOAD_SAVE_FORMAT)
-        status = digamma_read_save(settings,data,MENU_STYLE);
-    if (status == GB_CORE_LOAD_SAVE_FORMAT) {
-        struct custom_profile profile = {0};
-        status = digamma_read_save(settings,(uint8_t *)&profile,sizeof profile);
-        if (!status) {
-            if (profile.version != 2 || profile.name[MAX_PATH-1]) return;
-            memcpy(data,profile.prefs,sizeof data);
-            wcscpy(preferred_skin,profile.name);
-        }
-    }
-    if (status == GB_CORE_LOAD_SAVE_FORMAT) {
-        /* In version 1 the new option's byte was the version marker. */
-        struct custom_profile_v1 old = {0};
-        status = digamma_read_save(settings,(uint8_t *)&old,sizeof old);
-        if (!status) {
-            if (old.version != 1 || old.name[MAX_PATH-1]) return;
-            memcpy(data,old.prefs,sizeof old.prefs);
-            data[GTA_STICKS] = 0;
-            wcscpy(preferred_skin,old.name);
-        }
-    }
-    if (status) return;
-    for (int i = 0; i < OPTIONS; ++i)
-        if (data[i] < choices[i]) ui.prefs[i] = data[i];
+    /* Read once. Old custom profiles place the version byte immediately
+     * after their last option. Never interpret that byte as a new setting. */
+    ui.prefs[VOLUME] = VOLUME_STEPS;
+    FILE *file = fopen(settings,"rb");
+    if (!file) return;
+    union {
+        struct custom_profile_v1 v1;
+        struct custom_profile_v2 v2;
+        struct custom_profile v3;
+        uint8_t bytes[sizeof(struct custom_profile)+1];
+    } data = {0};
+    size_t size = fread(data.bytes,1,sizeof data.bytes,file);
+    int failed = ferror(file);
+    fclose(file);
+    if (failed) return;
+    const wchar_t *name = NULL;
+    if (size == sizeof data.v1 && data.v1.version == 1) {
+        size = sizeof data.v1.prefs;
+        name = data.v1.name;
+    } else if (size == sizeof data.v2 && data.v2.version == 2) {
+        size = sizeof data.v2.prefs;
+        name = data.v2.name;
+    } else if (size == sizeof data.v3 && data.v3.version == 3) {
+        size = sizeof data.v3.prefs;
+        name = data.v3.name;
+    } else if (size != 6 && size != 7 && size != 8 && size != PREF_COUNT) return;
+    if (name && !name[MAX_PATH-1]) wcscpy(preferred_skin,name);
+    for (size_t i = 0; i < size; ++i)
+        if (data.bytes[i] < choices[i]) ui.prefs[i] = data.bytes[i];
+    if (!ui.prefs[VOLUME]) ui.prefs[VOLUME] = VOLUME_STEPS;
     if (preferred_skin[0]) refresh_skins(0,0);
 }
 
@@ -150,6 +166,7 @@ static int init(void)
         notice("Close the other Digamma player and check the saves folder.");
     } else {
         load_preferences();
+        pc_sound_volume(volume_level(&ui));
         scan();
     }
     initialized = 1;
@@ -182,13 +199,15 @@ static void sound(int on)
 static void unload(void)
 {
     sound(0);
+    pc_state_close();
+    state_dirty = 0;
     if (ui.retro) pc_retro_close();
     else digamma_close();
     ui.loaded[0] = 0;
     ui.retro = 0;
 }
 
-static int load(const char *key)
+static int load(const char *key, int resume)
 {
     if (!strcmp(key, ui.loaded)) return 1;
     char rom[DIGAMMA_PATH_CAP], battery[DIGAMMA_PATH_CAP];
@@ -200,8 +219,12 @@ static int load(const char *key)
     if (!save()) return 0;
     unload();
     int result = -1;
-    if (!ui.prefs[BACKEND])
+    if (resume ? ui.recent_retro : !ui.prefs[BACKEND])
         result = pc_retro_load(root, rom, battery, digamma_rom_section(key));
+    if (resume && ui.recent_retro && result < 0) {
+        notice("Quick Resume needs the original core. You can still open the game from its library.");
+        return 0;
+    }
     if (result > 0) {
         notice(pc_retro_error());
         pc_retro_close();
@@ -216,8 +239,14 @@ static int load(const char *key)
             notice(digamma_load_message(system, result));
             return 0;
         }
-        if (!ui.prefs[BACKEND]) notice("Preferred core unavailable. Using the built-in core.");
+        if (!resume && !ui.prefs[BACKEND]) notice("Preferred core unavailable. Using the built-in core.");
     } else ui.retro = 1;
+    int status = pc_state_open(root,key,rom,ui.retro);
+    if (resume && (status || pc_state_load(0))) {
+        notice(pc_state_error());
+        unload();
+        return 0;
+    }
     strcpy(ui.loaded, key);
     return 1;
 }
@@ -225,7 +254,10 @@ static int load(const char *key)
 static void focus_play(double now)
 {
     armed = ui.help = edges = 0;
-    ui.pad_shortcuts = pad_chord = pad_back_pending = 0;
+    ui.tools = ui.confirm = ui.fast = 0;
+    ui.feedback[0] = 0;
+    ui.pad_shortcuts = pad_chord = 0;
+    r3 = R3_IDLE;
     pad_wait_release = 0;
     /* Resume can follow browsing a different system's shelf. */
     genesis_pad = digamma_rom_section(ui.loaded) == DIGAMMA_SECTION_GENESIS;
@@ -233,12 +265,21 @@ static void focus_play(double now)
     hint_until = ui.pad ? now + 3.0 : 0;
     next_frame = next_video = now;
     next_save = now + 5;
+    next_resume = now + 30;
     dirty = 1;
+}
+
+static void checkpoint(void)
+{
+    if (!state_dirty || !pc_state_available()) return;
+    if (pc_state_save(0)) notice(pc_state_error());
+    else state_dirty = 0;
 }
 
 static void pause_game(void)
 {
     sound(0);
+    checkpoint();
     if (!ui.retro) save();
     else if (pc_retro_suspend()) notice("Could not save this cartridge on pause.");
 }
@@ -247,7 +288,7 @@ static void suspend(void)
 {
     quiet_pad(PAD_NORMAL,0);
     next_pad_scan = 0;
-    if (ui.page == PLAY) pause_game();
+    if (ui.page == PLAY && visible) pause_game();
     armed = ui.help = edges = 0;
     visible = 0;
 }
@@ -264,20 +305,10 @@ void digamma_shutdown(void)
     ui = (struct ui){0};
 }
 
-static void change(int option, int step)
+static void store_preferences(void)
 {
-    if (option == BACKEND && ui.loaded[0]) {
-        if (!save()) return;
-        unload();
-    }
-    int count = option == THEME ? pc_skin_count() : choices[option];
-    ui.prefs[option] = (ui.prefs[option] + count + step) % count;
-    if (option == THEME) {
-        int index = ui.prefs[THEME];
-        wcscpy(preferred_skin,index < SKIN_COUNT ? L"" : pc_skin_get(index)->name);
-    }
-    struct custom_profile profile = {.version = 2};
-    memcpy(profile.prefs,ui.prefs,OPTIONS);
+    struct custom_profile profile = {.version = 3};
+    memcpy(profile.prefs,ui.prefs,PREF_COUNT);
     if (preferred_skin[0]) {
         profile.prefs[THEME] = SKIN_BLACK;
         wcscpy(profile.name,preferred_skin);
@@ -285,6 +316,32 @@ static void change(int option, int step)
     if (digamma_replace_save(settings,(const uint8_t *)&profile,
                              preferred_skin[0] ? sizeof profile : sizeof ui.prefs))
         notice("Could not save preferences.");
+}
+
+static void adjust_volume(int step)
+{
+    int level = max(0,min(VOLUME_STEPS,(ui.prefs[MUTE] ? 0 : ui.prefs[VOLUME])+step));
+    if (level) ui.prefs[VOLUME] = (uint8_t)level;
+    ui.prefs[MUTE] = !level;
+    pc_sound_volume(volume_level(&ui));
+    store_preferences();
+}
+
+static void change(int option, int step)
+{
+    if (option == BACKEND && ui.loaded[0]) {
+        if (!save()) return;
+        unload();
+        ui.recent[0] = 0;
+    }
+    int count = option == THEME ? pc_skin_count() : choices[option];
+    ui.prefs[option] = (ui.prefs[option] + count + step) % count;
+    if (option == THEME) {
+        int index = ui.prefs[THEME];
+        wcscpy(preferred_skin,index < SKIN_COUNT ? L"" : pc_skin_get(index)->name);
+    }
+    if (option == MUTE) pc_sound_volume(volume_level(&ui));
+    store_preferences();
 }
 
 static int menu(unsigned pressed, double now)
@@ -304,7 +361,7 @@ static int menu(unsigned pressed, double now)
         if (ui.page == LIBRARY) open_shelf(ui.section);
         return 0;
     }
-    int count = ui.page == HOME ? SYSTEMS + 1 + !!ui.loaded[0] :
+    int count = ui.page == HOME ? SYSTEMS + 1 + (ui.loaded[0] || ui.recent[0]) :
                 ui.page == SETTINGS ? OPTIONS : ui.counts[ui.section];
     if (!count) return 0;
     int dy = !!(pressed & DIGAMMA_DOWN) - !!(pressed & DIGAMMA_UP);
@@ -315,7 +372,8 @@ static int menu(unsigned pressed, double now)
             ui.cursor = option_at_row((row + count + dy) % count);
             break;
         }
-        if (dx || (pressed & CONFIRM)) change(ui.cursor, dx ? dx : 1);
+        if (dx && ui.cursor == MUTE) adjust_volume(dx);
+        else if (dx || (pressed & CONFIRM)) change(ui.cursor, dx ? dx : 1);
         return 0;
     }
     ui.cursor = (ui.cursor + count + dy) % count;
@@ -331,7 +389,8 @@ static int menu(unsigned pressed, double now)
             refresh_skins(now,0);
             ui.page = SETTINGS;
             ui.cursor = option_at_row(0);
-        } else if (ui.page == HOME || load(ui.games[ui.cursor])) {
+        } else if (ui.page == HOME ? (ui.loaded[0] || (ui.recent[0] && load(ui.recent,1))) :
+                                    load(ui.games[ui.cursor],0)) {
             previous_page = ui.page;
             ui.page = PLAY;
             focus_play(now);
@@ -356,9 +415,91 @@ static unsigned cartridge_input(unsigned keys, int shortcuts, int genesis)
         if (keys & PAD_Y)  input |= FB_DIGAMMA_L3;
         if (keys & PAD_LB) input |= FB_DIGAMMA_L2;
         if (keys & PAD_RB) input |= shortcuts ? DIGAMMA_START : FB_DIGAMMA_R2;
-        if (shortcuts && (keys & PAD_RT)) input |= FB_DIGAMMA_R2;
+        if (shortcuts && (keys & PAD_LT)) input |= FB_DIGAMMA_R2;
     }
     return input;
+}
+
+/* The game panel runs under controller lock. Its inputs never reach the
+ * cartridge. Wait for every mapped key to come up after closing it. */
+static void leave_tools(double now)
+{
+    ui.tools = ui.confirm = ui.fast = ui.pad_hint = 0;
+    ui.feedback[0] = 0;
+    armed = previous = edges = 0;
+    dirty = 1;
+    next_frame = next_video = now;
+}
+
+static void game_tools(double now, unsigned keys, unsigned pressed)
+{
+    unsigned arrows = keys & (DIGAMMA_UP | DIGAMMA_DOWN | DIGAMMA_LEFT | DIGAMMA_RIGHT);
+    if (pressed & arrows) tools_repeat = now + .36;
+    else if (arrows && now >= tools_repeat) {
+        pressed |= arrows;
+        tools_repeat = now + .10;
+    }
+    if (!pressed) return;
+    ui.notice[0] = ui.feedback[0] = 0;
+    dirty = 1;
+    if ((pressed & (OPEN_TOOLS | BACK | DIGAMMA_B)) ||
+        (!ui.pad_shortcuts && (pressed & PAD_LT))) {
+        if (ui.confirm) ui.confirm = 0;
+        else leave_tools(now);
+        return;
+    }
+    int dy = !!(pressed & DIGAMMA_DOWN) - !!(pressed & DIGAMMA_UP);
+    int dx = !!(pressed & DIGAMMA_RIGHT) - !!(pressed & DIGAMMA_LEFT);
+    if (dy || dx) ui.confirm = 0;
+    if (dy) {
+        ui.tool = (ui.tool + TOOL_COUNT + dy) % TOOL_COUNT;
+        return;
+    }
+    int select = !!(pressed & (DIGAMMA_A | CONFIRM));
+    if (ui.tool == TOOL_VOLUME) {
+        if (dx) adjust_volume(dx);
+        else if (select || (pressed & TOGGLE_AUDIO)) change(MUTE,1);
+        return;
+    }
+    if (ui.tool == TOOL_SPEED) {
+        if (dx || select) change(SPEED,dx ? dx : 1);
+        return;
+    }
+    int write = !!(pressed & (PAD_X | FB_DIGAMMA_L3));
+    if (!select && !write) return;
+    if (!pc_state_available()) {
+        notice(pc_state_error());
+        return;
+    }
+    if (write && ui.tool == SLOT_AUTO) {
+        notice("Quick Resume saves automatically. Choose slot 1, 2 or 3 to save by hand.");
+        return;
+    }
+    int exists = pc_state_exists(ui.tool);
+    if (!write && !exists) {
+        notice("This slot is empty.");
+        return;
+    }
+    int action = write ? 1 : 2;
+    if (exists && ui.confirm != action) {
+        ui.confirm = action;
+        return;
+    }
+    ui.confirm = 0;
+    if (write) {
+        if (pc_state_save(ui.tool)) notice(pc_state_error());
+        else snprintf(ui.feedback,sizeof ui.feedback,"Saved to slot %d",ui.tool);
+    } else {
+        if (pc_state_load(ui.tool)) {
+            notice(pc_state_error());
+            return;
+        }
+        state_dirty = 0;
+        leave_tools(now);
+        strcpy(ui.feedback,"State restored");
+        feedback_until = now + 1.6;
+        next_resume = now + 30;
+    }
 }
 
 static void play(double now, unsigned keys, unsigned pressed)
@@ -369,13 +510,17 @@ static void play(double now, unsigned keys, unsigned pressed)
     pad_wait_release &= keys;
     if (sticks == (PAD_L3 | PAD_R3) && !pad_chord) {
         /* A held R must not turn into Start when the profile changes. */
-        unsigned changed = genesis_pad ? PAD_PROFILE : PAD_RB | PAD_RT;
+        unsigned changed = genesis_pad ? PAD_PROFILE : PAD_RB | PAD_LT;
         pad_wait_release = keys & changed;
         edges &= ~changed;
         pad_chord = 1;
-        pad_back_pending = 0;
+        r3 = R3_IDLE;
         ui.pad_shortcuts = !ui.pad_shortcuts;
         hint_until = 0;
+        if (ui.tools) {
+            leave_tools(now);
+            return;
+        }
     }
     /* Also teach the shortcut when a keyboard player picks up a pad. */
     if (!hint_until && (ui.pad || pad_chord)) {
@@ -384,16 +529,47 @@ static void play(double now, unsigned keys, unsigned pressed)
     }
     if (pad_chord) {
         if (!sticks) pad_chord = 0;
-    } else if (ui.pad_shortcuts) {
-        /* R3 can be the first half of the chord. Commit Back on release. */
-        if (pressed & PAD_R3) pad_back_pending = 1;
-        if (pad_back_pending && !(sticks & PAD_R3)) pressed |= BACK;
-        if (sticks & PAD_L3) keys |= HELP;
-        if (pressed & PAD_LT) pressed |= TOGGLE_AUDIO;
+    } else if (!ui.tools) {
+        /* Give L3 + R3 priority. Only a short, released click can mean Back. */
+        if (pressed & PAD_R3) {
+            r3 = R3_PENDING;
+            r3_down = now;
+        }
+        if (r3 == R3_PENDING && now - r3_down >= .28) r3 = R3_FAST;
+        if (!(sticks & PAD_R3)) {
+            if (r3 == R3_PENDING && ui.pad_shortcuts) pressed |= BACK;
+            r3 = R3_IDLE;
+        }
+        if (ui.pad_shortcuts && (sticks & PAD_L3)) {
+            keys |= HELP;
+            if (pressed & PAD_LT) {
+                pressed |= TOGGLE_AUDIO;
+                pad_wait_release |= PAD_LT;
+                edges &= ~PAD_LT;
+            }
+        }
     }
     if (ui.pad_hint && now >= hint_until) {
         ui.pad_hint = 0;
         dirty = 1;
+    }
+    if (ui.tools) {
+        game_tools(now, keys, pressed);
+        return;
+    }
+    if (ui.feedback[0] && now >= feedback_until) {
+        ui.feedback[0] = 0;
+        dirty = 1;
+    }
+    if ((pressed & OPEN_TOOLS) || (!ui.pad_shortcuts && !pad_chord && (pressed & PAD_LT))) {
+        sound(0);
+        r3 = R3_IDLE;
+        ui.tools = dirty = 1;
+        ui.confirm = ui.help = ui.pad_hint = ui.fast = edges = 0;
+        if (ui.tool < SLOT_ONE || ui.tool > SLOT_THREE) ui.tool = SLOT_ONE;
+        ui.feedback[0] = ui.notice[0] = 0;
+        tools_repeat = now + .36;
+        return;
     }
     if (pressed & BACK) {
         notice("");
@@ -404,14 +580,13 @@ static void play(double now, unsigned keys, unsigned pressed)
         ui.help = ui.pad_hint = ui.pad_shortcuts = 0;
         return;
     }
-    if (pressed & TOGGLE_AUDIO) {
-        change(MUTE, 1);
-        sound(!ui.prefs[MUTE] && !ui.help);
-        dirty = 1;
-    }
-    if (ui.help != !!(keys & HELP)) {
-        ui.help = !!(keys & HELP);
-        sound(!ui.help && !ui.prefs[MUTE]);
+    int help = !!(keys & HELP);
+    int fast = !help && ((keys & FAST_FORWARD) || r3 == R3_FAST);
+    if (pressed & TOGGLE_AUDIO) change(MUTE, 1);
+    if (ui.help != help || ui.fast != fast || (pressed & TOGGLE_AUDIO)) {
+        ui.help = help;
+        ui.fast = fast;
+        sound(!help && !fast && !ui.prefs[MUTE]);
         edges = 0;
         dirty = 1;
         next_frame = next_video = now;
@@ -426,8 +601,14 @@ static void play(double now, unsigned keys, unsigned pressed)
             input = (input & ~(DIGAMMA_A | DIGAMMA_B)) | (a ? DIGAMMA_B : 0) | (b ? DIGAMMA_A : 0);
         }
         edges = 0;
-        if (ui.retro) pc_retro_frame((uint16_t)input);
-        else digamma_frame((uint16_t)input);
+        /* Advance a bounded batch per normal frame. Avoid queuing sped-up
+         * audio, and let native cores skip rendering intermediate frames. */
+        unsigned frames = ui.fast ? fast_factor(&ui) : 1;
+        for (unsigned i = 0; i < frames; ++i) {
+            if (ui.retro) pc_retro_frame((uint16_t)input);
+            else digamma_frame_with_video((uint16_t)input,i+1 == frames);
+        }
+        state_dirty = 1;
         next_frame += ui.retro ? pc_retro_frame_seconds() : digamma_frame_seconds();
         if (!ui.prefs[VIDEO] || now >= next_video) {
             dirty = 1;
@@ -437,6 +618,10 @@ static void play(double now, unsigned keys, unsigned pressed)
     if (now >= next_save) {
         save();
         next_save = now + 5;
+    }
+    if (now >= next_resume) {
+        checkpoint();
+        next_resume = now + 30;
     }
 }
 
@@ -461,17 +646,15 @@ static unsigned gamepad_input(const XINPUT_GAMEPAD *p, enum screen page)
     if (b & XINPUT_GAMEPAD_BACK) pad |= DIGAMMA_SELECT;
     if (b & XINPUT_GAMEPAD_RIGHT_THUMB) pad |= page == PLAY ? PAD_R3 : BACK;
     if (b & XINPUT_GAMEPAD_LEFT_THUMB) pad |= page == PLAY ? PAD_L3 : HELP;
-    if (p->bRightTrigger >= 150) pad |= page == PLAY ? PAD_RT : FB_DIGAMMA_R2;
     if (p->bLeftTrigger >= 150) pad |= page == PLAY ? PAD_LT : TOGGLE_AUDIO;
     return pad;
 }
 
-/* Keep the phone quiet through the unlock chord and any other held
- * buttons. Analog stick drift must never prevent the handoff. */
+/* Only inputs we blocked need to be released before restoring the phone.
+ * RT belongs to GTA, even during menus, tools and controller handoff. */
 static int buttons_held(const XINPUT_GAMEPAD *p)
 {
-    return p->wButtons != 0 || p->bLeftTrigger > XINPUT_GAMEPAD_TRIGGER_THRESHOLD ||
-           p->bRightTrigger > XINPUT_GAMEPAD_TRIGGER_THRESHOLD;
+    return p->wButtons != 0 || p->bLeftTrigger > XINPUT_GAMEPAD_TRIGGER_THRESHOLD;
 }
 
 static unsigned controls(int *pad_held)
@@ -482,7 +665,8 @@ static unsigned controls(int *pad_held)
         {'A', FB_DIGAMMA_TRIANGLE}, {'S', FB_DIGAMMA_L3}, {'Q', FB_DIGAMMA_L2},
         {'W', FB_DIGAMMA_R2}, {VK_RETURN, DIGAMMA_START | CONFIRM},
         {VK_SHIFT, DIGAMMA_SELECT}, {VK_BACK, BACK}, {'R', REFRESH},
-        {VK_F1, HELP}, {'M', TOGGLE_AUDIO}, {VK_ESCAPE, EXIT_APP}
+        {VK_F1, HELP}, {'M', TOGGLE_AUDIO}, {VK_ESCAPE, EXIT_APP},
+        {VK_F2, OPEN_TOOLS}, {VK_TAB, FAST_FORWARD}
     };
     unsigned keys = 0, pad = 0;
     for (size_t i = 0; i < sizeof bindings / sizeof *bindings; ++i)
@@ -539,12 +723,14 @@ static int tick(double now, unsigned held, const uint8_t **frame)
     struct digamma_video video = {0};
     if (ui.page == PLAY) video = ui.retro ? pc_retro_pixels() : digamma_pixels();
     *frame = view_draw(&ui, video);
-    return ui.page == PLAY && !ui.pad_shortcuts ? FRAME_PAD_LOCKED : 1;
+    int result = ui.page == PLAY && (!ui.pad_shortcuts || ui.tools) ? FRAME_PAD_LOCKED : 1;
+    return result;
 }
 
 static enum pad_route controller_route(void)
 {
-    if (ui.page != PLAY || ui.pad_shortcuts) return PAD_NORMAL;
+    if (ui.page != PLAY || (ui.pad_shortcuts && !ui.tools)) return PAD_NORMAL;
+    if (ui.tools) return PAD_QUIET;
     return ui.prefs[GTA_STICKS] ? PAD_STICKS : PAD_QUIET;
 }
 

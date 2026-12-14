@@ -4,8 +4,7 @@ Digamma and original theme artwork
 https://github.com/Bentley734/Digamma
 Based on 54df98b425aa8585c283c0bd4c79fb15aeb2fd7a
 GNU GPL v3. See LICENSE and the individual files for terms.
-The Windows icons use the RetroArch mark from Digamma 0.3.3 (icon.webp).
-RetroArch is a project of the Libretro team, https://www.retroarch.com/.
+The Windows and PS5 icons use the supplied Digamma palm artwork (icon.png).
 
 Pikachu, Bulbasaur, Charmander and Squirtle use supplied Delta artwork.
 Rayquaza SP uses the supplied green Game Boy Advance SP skin. The skins
