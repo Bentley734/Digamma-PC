@@ -4,6 +4,8 @@
 
 #include "audio_input.h"
 
+enum { PC_DEFAULT_VOLUME_PERCENT = 50 };
+
 /* Call on the emulation thread. Connect the sink only if start succeeds.
  * Disconnect and stop on pause, mute or cartridge change to discard pending PCM. */
 int pc_sound_start(void);

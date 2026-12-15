@@ -116,12 +116,15 @@ static int step(unsigned held)
 {
     now += 0.02;
     image = NULL;
+    uint8_t old_style = ui.prefs[MENU_STYLE], old_icon = ui.icon;
     int result = tick(now, held, &image);
     CHECK(!audio && (result <= 0 || image));
     int locked = ui.page == PLAY && (!ui.pad_shortcuts || ui.tools);
     CHECK(controller_route() == (!locked ? PAD_NORMAL :
           ui.prefs[GTA_STICKS] && !ui.tools ? PAD_STICKS : PAD_QUIET));
-    if (result > 0) CHECK(result == (locked ? FRAME_PAD_LOCKED : 1));
+    if (ui.phone_host && (old_style != ui.prefs[MENU_STYLE] || old_icon != ui.icon)) {
+        CHECK(!locked && result == FRAME_MENU_STYLE_CHANGED);
+    } else if (result > 0) CHECK(result == (locked ? FRAME_PAD_LOCKED : 1));
     return result > 0 ? 1 : result;
 }
 
@@ -142,10 +145,22 @@ static void open_test_settings(void)
 static void check_menu_preferences(void)
 {
     /* Use the scratch settings path initialized by the preceding player run. */
+    /* Missing/invalid gain uses 50%, but explicit full volume remains valid. */
+    static const uint8_t levels[] = {0, VOLUME_STEPS + 1, VOLUME_STEPS, 3};
+    static const unsigned expected[] = {50, 50, 100, 15};
+    for (size_t i = 0; i < sizeof levels; ++i) {
+        uint8_t saved[PREF_COUNT] = {[VOLUME] = levels[i]};
+        CHECK(!digamma_replace_save(settings, saved, sizeof saved));
+        CHECK(init() && lock != INVALID_HANDLE_VALUE);
+        CHECK(volume_level(&ui) == expected[i]);
+        digamma_shutdown();
+    }
+
     static const uint8_t old_style[] = {SKIN_PINK, 0, 1, 0, 1, 0, GOLDEN_HOUR_DARK};
     CHECK(!digamma_replace_save(settings, old_style, sizeof old_style));
     CHECK(init() && lock != INVALID_HANDLE_VALUE);
     CHECK(!memcmp(ui.prefs,old_style,sizeof old_style) && !ui.prefs[GTA_STICKS]);
+    CHECK(!volume_level(&ui) && ui.prefs[VOLUME] == 10);
     open_test_settings();
     for (int i = 0; i < 4; ++i) press(DIGAMMA_UP);
     CHECK(ui.page == SETTINGS && ui.cursor == GTA_STICKS);
@@ -167,23 +182,43 @@ static void check_menu_preferences(void)
     CHECK(step(0) == 1);
     open_test_settings();
     CHECK(ui.page == SETTINGS);
-    static const int order[] = {MENU_STYLE, THEME, SCALING, VIDEO, SWAP, GTA_STICKS, SPEED, MUTE, BACKEND};
+    static const int order[] = {MENU_STYLE, APP_ICON, THEME, SCALING, VIDEO, SWAP, GTA_STICKS, SPEED, MUTE, BACKEND};
     for (int i = 0; i < OPTIONS; ++i) {
         CHECK(ui.cursor == order[i] && (int)option_at_row(i) == order[i]);
         press(DIGAMMA_DOWN);
     }
     CHECK(ui.cursor == MENU_STYLE);
+    /* Icon-only changes must leave even a six-byte legacy profile untouched. */
+    _Static_assert(PREF_COUNT == 10, "Keep existing profiles byte-compatible");
+    CHECK(ui.icon == 0);
+    press(DIGAMMA_DOWN);
+    CHECK(ui.cursor == APP_ICON);
+    ui.phone_host = 1;
+    for (int i = 1; i <= MENU_STYLES+1; ++i) {
+        press(i == 1 ? CONFIRM : DIGAMMA_RIGHT);
+        CHECK(ui.icon == i % (MENU_STYLES+1) && ui.prefs[MENU_STYLE] == IPHONE);
+        uint8_t stored = 255;
+        CHECK(!digamma_read_save(icon_file,&stored,1) && stored == ui.icon);
+    }
+    press(DIGAMMA_LEFT);
+    CHECK(ui.icon == MENU_STYLES && !digamma_read_save(settings,original,sizeof original));
+    CHECK(!memcmp(original, legacy, sizeof legacy));
+    digamma_shutdown();
+    CHECK(init() && lock != INVALID_HANDLE_VALUE && ui.icon == MENU_STYLES);
+    open_test_settings();
     static const uint8_t styles[] = {
         IPHONE, IPHONE_DARK, LIQUID_GLASS, LIQUID_GLASS_DARK,
         GOLDEN_HOUR, VICE_PINK, GOLDEN_HOUR_DARK, VICE_PINK_DARK
     };
     _Static_assert(MENU_STYLES == sizeof styles, "Test every menu style");
     for (int i = 1; i <= MENU_STYLES; ++i) {
+        ui.phone_host = 1;
         press(i == 1 ? CONFIRM : DIGAMMA_RIGHT);
-        CHECK(ui.prefs[MENU_STYLE] == styles[i % MENU_STYLES]);
+        ui.phone_host = 0;
+        CHECK(ui.prefs[MENU_STYLE] == styles[i % MENU_STYLES] && ui.icon == MENU_STYLES);
         digamma_shutdown();
         CHECK(init() && lock != INVALID_HANDLE_VALUE);
-        CHECK(ui.prefs[MENU_STYLE] == styles[i % MENU_STYLES]);
+        CHECK(ui.prefs[MENU_STYLE] == styles[i % MENU_STYLES] && ui.icon == MENU_STYLES);
         CHECK(!memcmp(ui.prefs, legacy, sizeof legacy));
         open_test_settings();
         CHECK(ui.page == SETTINGS && ui.cursor == MENU_STYLE);
@@ -193,6 +228,13 @@ static void check_menu_preferences(void)
         CHECK(ui.prefs[MENU_STYLE] == styles[i]);
     }
     digamma_shutdown();
+
+    static const uint8_t corrupt[] = {MENU_STYLES + 1, 0};
+    for (size_t n = 1; n <= sizeof corrupt; ++n) {
+        CHECK(!digamma_replace_save(icon_file,corrupt,n));
+        CHECK(init() && lock != INVALID_HANDLE_VALUE && !ui.icon);
+        digamma_shutdown();
+    }
 
     /* Start at legacy Plain, restart after every edit, then cycle backwards. */
     static const uint8_t cycle[] = {
@@ -207,6 +249,7 @@ static void check_menu_preferences(void)
         CHECK(!memcmp(ui.prefs+1, legacy+1, sizeof legacy-1));
         CHECK(step(0) == 1);
         open_test_settings();
+        press(DIGAMMA_DOWN);
         press(DIGAMMA_DOWN);
         CHECK(ui.page == SETTINGS && ui.cursor == THEME);
         if (i == SKIN_COUNT) break;
@@ -403,6 +446,34 @@ static void style_snapshots(const char *directory, struct ui mock, const char *n
 
 static uint32_t sample(int y0);
 
+static void check_icon_picker(const char *directory)
+{
+    struct ui mock = {.page = SETTINGS, .cursor = APP_ICON};
+    uint32_t centers[MENU_STYLES+1], unselected[MENU_STYLES+1];
+    for (int choice = 0; choice <= MENU_STYLES; ++choice) {
+        mock.icon = choice;
+        const uint32_t *frame = (const uint32_t *)view_draw(&mock,(struct digamma_video){0});
+        for (int i = 0; i <= MENU_STYLES; ++i) {
+            const uint32_t *center = frame + 2*593*PC_WIDTH + 2*(56 + 40*i);
+            /* Check the art independently of the ring, labels and position text. */
+            uint32_t hash = 0;
+            for (int y = -20; y <= 20; ++y) for (int x = -20; x <= 20; ++x)
+                hash = hash * 16777619u ^ (center[y*PC_WIDTH+x] & 0xffffff);
+            if (!choice) {
+                for (int j = 0; j < i; ++j) CHECK(hash != centers[j]);
+                centers[i] = hash;
+                unselected[i] = center[-38];
+            } else {
+                CHECK(hash == centers[i]);
+                CHECK((center[-38] == unselected[0]) == (i == choice));
+                if (i && i != choice) CHECK(center[-38] == unselected[i]);
+            }
+        }
+    }
+    mock.icon = LIQUID_GLASS_DARK + 1;
+    style_snapshots(directory, mock, "icon-picker");
+}
+
 /* Check the LCD edges independently of the renderer. The entire image outside
  * the game must be identical to the unloaded skin, including the nameplate. */
 static void check_sp_display(void)
@@ -546,6 +617,7 @@ static void check_custom_skins(const char *directory)
 
     open_test_settings();
     press(DIGAMMA_DOWN);
+    press(DIGAMMA_DOWN);
     CHECK(ui.page == SETTINGS && ui.cursor == THEME && pc_skin_count() == SKIN_COUNT+9);
     CHECK(!wcscmp(pc_skin_get(1)->name,L"Atomic Pink"));
     CHECK(!wcscmp(pc_skin_get(SKIN_COUNT)->name,L"Atomic Purple"));
@@ -615,13 +687,13 @@ static void check_custom_skins(const char *directory)
     CHECK(sizeof prev == 530 && !digamma_replace_save(settings,(const uint8_t *)&prev,sizeof prev));
     CHECK(init() && lock != INVALID_HANDLE_VALUE && step(0) == 1);
     CHECK(ui.prefs[THEME] == SKIN_COUNT+9 && ui.prefs[GTA_STICKS]);
-    CHECK(ui.prefs[MENU_STYLE] == VICE_PINK_DARK && volume_level(&ui) == 100 && fast_factor(&ui) == 2);
+    CHECK(ui.prefs[MENU_STYLE] == VICE_PINK_DARK && volume_level(&ui) == 50 && fast_factor(&ui) == 2);
     open_test_settings();
     press(DIGAMMA_UP);
     press(DIGAMMA_UP);
     CHECK(ui.cursor == MUTE);
     press(DIGAMMA_LEFT);
-    CHECK(volume_level(&ui) == 95);
+    CHECK(volume_level(&ui) == 45);
     press(DIGAMMA_UP);
     CHECK(ui.cursor == SPEED);
     press(DIGAMMA_LEFT);
@@ -629,7 +701,7 @@ static void check_custom_skins(const char *directory)
     digamma_shutdown();
     CHECK(init() && lock != INVALID_HANDLE_VALUE);
     CHECK(ui.prefs[THEME] == SKIN_COUNT+9 && ui.prefs[GTA_STICKS]);
-    CHECK(ui.prefs[MENU_STYLE] == VICE_PINK_DARK && volume_level(&ui) == 95 && fast_factor(&ui) == 8);
+    CHECK(ui.prefs[MENU_STYLE] == VICE_PINK_DARK && volume_level(&ui) == 45 && fast_factor(&ui) == 8);
     digamma_shutdown();
 
     /* Read a v1 PNG profile, toggle GTA sticks, then verify both survive
@@ -642,7 +714,7 @@ static void check_custom_skins(const char *directory)
     CHECK(ui.prefs[THEME] == SKIN_COUNT+9 && !ui.prefs[GTA_STICKS]);
     CHECK(ui.prefs[MUTE] && ui.prefs[MENU_STYLE] == LIQUID_GLASS);
     open_test_settings();
-    for (int i = 0; i < 5; ++i) press(DIGAMMA_DOWN);
+    for (int i = 0; i < 6; ++i) press(DIGAMMA_DOWN);
     CHECK(ui.cursor == GTA_STICKS && !ui.prefs[GTA_STICKS]);
     press(DIGAMMA_RIGHT);
     CHECK(ui.prefs[GTA_STICKS]);
@@ -846,6 +918,7 @@ int main(int argc, char **argv)
 {
     check_gamepad();
     CHECK(argc == 2 && init() && lock != INVALID_HANDLE_VALUE);
+    CHECK(volume_level(&ui) == 50);
     CHECK(library.count == SYSTEMS && !ui.loaded[0]);
     for (int i = 0; i < SYSTEMS; ++i) CHECK(ui.counts[i] == 1);
 
@@ -862,10 +935,14 @@ int main(int argc, char **argv)
     press(CONFIRM);
     CHECK(ui.page == SETTINGS && ui.cursor == MENU_STYLE && ui.prefs[MENU_STYLE] == IPHONE);
     press(DIGAMMA_DOWN);
+    CHECK(ui.cursor == APP_ICON && ui.icon == 0);
+    snapshot(argv[1], "app-icon");
+    press(DIGAMMA_DOWN);
     CHECK(ui.page == SETTINGS && ui.cursor == THEME);
     snapshot(argv[1], "settings");
 
     /* Fix the backend for reproducible frames, even without optional DLLs. */
+    press(DIGAMMA_UP);
     press(DIGAMMA_UP);
     press(DIGAMMA_UP);
     press(CONFIRM);
@@ -929,6 +1006,7 @@ int main(int argc, char **argv)
     press(CONFIRM);
     CHECK(ui.page == SETTINGS);
     press(DIGAMMA_DOWN);
+    press(DIGAMMA_DOWN);
     press(DIGAMMA_RIGHT);
     CHECK(ui.prefs[THEME] == 1);
     press(BACK);
@@ -965,6 +1043,7 @@ int main(int argc, char **argv)
     CHECK(ui.prefs[MUTE] && ui.prefs[THEME] == 1 && !ui.prefs[BACKEND]);
     CHECK(step(0) == 1 && step(EXIT_APP) == -1);
     mock_views(argv[1]);
+    check_icon_picker(argv[1]);
     check_sp_display();
     theme_preview(argv[1]);
     digamma_shutdown();

@@ -28,7 +28,7 @@ enum {
 static struct ui ui;
 static struct digamma_rom_library library;
 static char root[DIGAMMA_PATH_CAP], roms[DIGAMMA_PATH_CAP], saves[DIGAMMA_PATH_CAP];
-static char settings[DIGAMMA_PATH_CAP];
+static char settings[DIGAMMA_PATH_CAP], icon_file[DIGAMMA_PATH_CAP];
 static HANDLE lock;
 static int initialized, visible, armed, dirty, audio, previous_page;
 static unsigned previous, edges;
@@ -102,9 +102,12 @@ static void open_shelf(int section)
 
 static void load_preferences(void)
 {
+    uint8_t icon = 0;
+    ui.icon = !digamma_read_save(icon_file,&icon,1) && icon <= MENU_STYLES ? icon : 0;
     /* Read once. Old custom profiles place the version byte immediately
      * after their last option. Never interpret that byte as a new setting. */
-    ui.prefs[VOLUME] = VOLUME_STEPS;
+    const uint8_t default_level = PC_DEFAULT_VOLUME_PERCENT * VOLUME_STEPS / 100;
+    ui.prefs[VOLUME] = default_level;
     FILE *file = fopen(settings,"rb");
     if (!file) return;
     union {
@@ -131,7 +134,8 @@ static void load_preferences(void)
     if (name && !name[MAX_PATH-1]) wcscpy(preferred_skin,name);
     for (size_t i = 0; i < size; ++i)
         if (data.bytes[i] < choices[i]) ui.prefs[i] = data.bytes[i];
-    if (!ui.prefs[VOLUME]) ui.prefs[VOLUME] = VOLUME_STEPS;
+    /* Zero is reserved. Mute has its own flag and remembers the nonzero gain. */
+    if (!ui.prefs[VOLUME]) ui.prefs[VOLUME] = default_level;
     if (preferred_skin[0]) refresh_skins(0,0);
 }
 
@@ -146,6 +150,7 @@ static int init(void)
     snprintf(roms, sizeof roms, "%s\\roms", root);
     snprintf(saves, sizeof saves, "%s\\saves", root);
     snprintf(settings, sizeof settings, "%s\\preferences.bin", root);
+    snprintf(icon_file, sizeof icon_file, "%s\\icon.bin", root);
     _mkdir(roms);
     digamma_rom_create_folders(roms);
     _mkdir(saves);
@@ -328,6 +333,13 @@ static void adjust_volume(int step)
 
 static void change(int option, int step)
 {
+    if (option == APP_ICON) {
+        const int count = MENU_STYLES + 1;
+        uint8_t icon = (ui.icon + count + step) % count;
+        if (digamma_replace_save(icon_file,&icon,1)) notice("Could not save app icon.");
+        else ui.icon = icon;
+        return;
+    }
     if (option == BACKEND && ui.loaded[0]) {
         if (!save()) return;
         unload();
@@ -694,6 +706,7 @@ static unsigned controls(int *pad_held)
 
 static int tick(double now, unsigned held, const uint8_t **frame)
 {
+    const uint8_t initial_style = ui.prefs[MENU_STYLE], initial_icon = ui.icon;
     if (!visible) {
         visible = dirty = 1;
         armed = previous = 0;
@@ -730,8 +743,12 @@ static int tick(double now, unsigned held, const uint8_t **frame)
     struct digamma_video video = {0};
     if (ui.page == PLAY) video = ui.retro ? pc_retro_pixels() : digamma_pixels();
     *frame = view_draw(&ui, video);
-    int result = ui.page == PLAY && (!ui.pad_shortcuts || ui.tools) ? FRAME_PAD_LOCKED : 1;
-    return result;
+    if (ui.page == PLAY && (!ui.pad_shortcuts || ui.tools)) return FRAME_PAD_LOCKED;
+    // Notify the phone after change() has saved the setting. Older hosts
+    // display this as a regular unlocked frame.
+    if (ui.phone_host && (initial_style != ui.prefs[MENU_STYLE] || initial_icon != ui.icon))
+        return FRAME_MENU_STYLE_CHANGED;
+    return 1;
 }
 
 static enum pad_route controller_route(void)

@@ -5,13 +5,16 @@
 #include "player.h"
 
 enum screen { HOME, LIBRARY, SETTINGS, PLAY };
-/* Option IDs are byte offsets in preferences.bin. Append new settings. */
+/* The first PREF_COUNT IDs are byte offsets in preferences.bin. */
 enum option {
     THEME, SCALING, VIDEO, SWAP, MUTE, BACKEND, MENU_STYLE, GTA_STICKS,
-    SPEED, OPTIONS,
+    SPEED,
     /* The volume row uses the existing mute flag and remembers the last gain. */
-    VOLUME = OPTIONS, PREF_COUNT
+    VOLUME, PREF_COUNT,
+    /* Separate from legacy profiles, stored in icon.bin. */
+    APP_ICON = PREF_COUNT, OPTION_IDS
 };
+enum { OPTIONS = OPTION_IDS - 1 }; /* Mute and volume share one row. */
 enum { VOLUME_STEPS = 20 };
 enum tool { SLOT_AUTO, SLOT_ONE, SLOT_TWO, SLOT_THREE, TOOL_VOLUME, TOOL_SPEED, TOOL_COUNT };
 /* Stored IDs and artwork resource order are stable, including Plain at 2. */
@@ -30,7 +33,7 @@ enum { ROWS = 7, SYSTEMS = DIGAMMA_SECTION_COUNT };
 static inline enum option option_at_row(int row)
 {
     static const enum option order[] = {
-        MENU_STYLE, THEME, SCALING, VIDEO, SWAP, GTA_STICKS, SPEED, MUTE, BACKEND
+        MENU_STYLE, APP_ICON, THEME, SCALING, VIDEO, SWAP, GTA_STICKS, SPEED, MUTE, BACKEND
     };
     _Static_assert(sizeof order / sizeof *order == OPTIONS, "List each setting");
     return order[row];
@@ -41,6 +44,7 @@ struct ui {
     int cursor, first, section, counts[SYSTEMS], pad;
     const char *games[DIGAMMA_ROM_LIMIT];
     uint8_t prefs[PREF_COUNT];
+    uint8_t icon; /* 0 follows the menu, 1..MENU_STYLES pin a style. */
     char loaded[DIGAMMA_ROM_KEY_MAX + 1], notice[200];
     int retro, help, pad_shortcuts, pad_hint, phone_host;
     char recent[DIGAMMA_ROM_KEY_MAX + 1];

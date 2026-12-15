@@ -6,6 +6,8 @@
 static void interpolation(void)
 {
     /* These batches stay below the pre-roll threshold, so no device is needed. */
+    assert(volume_percent == 50);
+    pc_sound_volume(100);
     sound.device = (HWAVEOUT)&sound;
     int16_t mono[] = {0, 1000, -1000};
     pc_sound_feed(mono, 1, 24000, 1);

@@ -1,5 +1,6 @@
 """Package a staged, tested PC build for release. Requires Python 3.11+."""
 
+import argparse
 import hashlib
 import io
 import os
@@ -18,9 +19,13 @@ from pc.vodka.build import BASE, REV
 from pc.core_bundle import bundle
 
 
-NAME = "Digamma-PC-v0.5.3"
+VERSION = "v0.5.4"
+NAME = f"Digamma-PC-{VERSION}"
+# Spotify-PC v0.1.1 is the source of the shared Windows phone renderer.
+SHARED = ROOT.parent / "Plexify-PC"
+SHARED_REV = "ddea4f1d3876ee62d4bbc70b6dab70a4f3bc9be2"
 BUILD = ROOT / "build/pc"
-RELEASE = ROOT / "build/release"
+RELEASE = ROOT / "build/release" / VERSION
 APP = "mods/Digamma/"
 RENDERER = f"larp-phone-mod-{REV}"
 NOTICES = (
@@ -66,12 +71,12 @@ def git_source(tree):
     return files
 
 
-def runtime(source):
+def runtime(source, shared_dll):
     # Never recurse through the output directory. It may contain a user's saves,
     # firmware, downloaded cores and library alongside the freshly built files.
     files = {}
     for name in ("Digamma.dll", "Digamma/Digamma.exe", "Digamma/Player.dll"):
-        data = (BUILD / name).read_bytes()
+        data = (shared_dll if name == "Digamma.dll" else BUILD / name).read_bytes()
         for path in (str(ROOT), ROOT.as_posix(), str(Path.home()), Path.home().as_posix()):
             if path.encode() in data or path.encode("utf-16le") in data:
                 raise ValueError(f"Local build path in {name}. Rebuild with path remapping.")
@@ -95,7 +100,17 @@ def runtime(source):
         files[APP + name + "/"] = b""
     for name in NOTICES:
         files[APP + "licenses/" + name] = source[name]
+    for name in ("README.md", "LICENSE", "icon.png", "pc/README.md", "pc/NOTICE.txt"):
+        files[name] = source[name]
+    files.update({k: data for k, data in source.items() if k.startswith(f"docs/{VERSION}/")})
+    files["Install.ps1"] = source["pc/install_release.ps1"]
     return files
+
+
+def manifest(files):
+    lines = (f"{sha256(data)}  {name}\n" for name, data in sorted(files.items())
+             if name.startswith("mods/") and not name.endswith("/"))
+    return files | {"Digamma-files.sha256": "".join(lines).encode("utf-8")}
 
 
 def renderer(source, files):
@@ -106,7 +121,14 @@ def renderer(source, files):
         if REV.encode() not in files[APP + "NOTICE.txt"]:
             raise ValueError("Update NOTICE.txt to identify the pinned renderer")
         files[APP + "licenses/larp-phone-mod/LICENSE"] = archive.read("LICENSE")
-        lock = tomllib.loads(archive.read("Cargo.lock").decode())
+    # Only include version-controlled files from the pinned shared host.
+    with zipfile.ZipFile(io.BytesIO(git_archive(SHARED, SHARED_REV))) as archive:
+        for name in archive.namelist():
+            if name.endswith("/"):
+                continue
+            if name.startswith("paired/") or name in ("LICENSE", "NOTICE.txt", "docs/pc-splashes.png"):
+                source["Plexify-PC/" + name] = archive.read(name)
+        lock = tomllib.loads(archive.read("paired/Cargo.lock").decode())
 
     # Only include the exact published source crates in the renderer lockfile.
     # Neither Cargo's working tree nor its private configuration is copied.
@@ -143,8 +165,8 @@ def write_zip(target, entries, prefix=""):
     return f"{sha256(target.read_bytes())}  {target.name}\n"
 
 
-def package(source):
-    files = runtime(source)
+def package(source, shared_dll):
+    files = runtime(source, shared_dll)
     renderer(source, files)
     # The independently usable cores and their licenses are the only difference
     # between the two player ZIPs. No directory scanning or nightly downloads.
@@ -153,8 +175,8 @@ def package(source):
     RELEASE.mkdir(parents=True, exist_ok=True)
     with TemporaryDirectory(dir=RELEASE) as scratch:
         output = Path(scratch)
-        checksums = write_zip(output / f"{NAME}-win64.zip", complete)
-        checksums += write_zip(output / f"{NAME}-win64-builtin.zip", files)
+        checksums = write_zip(output / f"{NAME}-win64.zip", manifest(complete))
+        checksums += write_zip(output / f"{NAME}-win64-builtin.zip", manifest(files))
         checksums += write_zip(output / f"{NAME}-source.zip", source, NAME + "/")
         (output / "SHA256SUMS.txt").write_text(checksums, encoding="ascii", newline="\n")
         for item in output.iterdir():
@@ -164,6 +186,11 @@ def package(source):
 
 if __name__ == "__main__":
     # Use the staged tree so unrelated untracked files cannot enter a release.
-    subprocess.run(["git", "diff", "--quiet"], cwd=ROOT, check=True)
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--shared-dll", type=Path, default=SHARED / "paired/build/Digamma.dll",
+                        help="Tested shared phone host built from Spotify-PC v0.1.1")
+    args = parser.parse_args()
+    subprocess.run(["git", "diff", "--quiet", "--", "pc", "README.md", f"docs/{VERSION}"],
+                   cwd=ROOT, check=True)
     tree = subprocess.check_output(["git", "write-tree"], cwd=ROOT, text=True).strip()
-    package(git_source(tree))
+    package(git_source(tree), args.shared_dll)

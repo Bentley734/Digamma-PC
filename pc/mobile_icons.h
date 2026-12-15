@@ -2,7 +2,7 @@
 #pragma once
 #include <math.h>
 
-enum symbol { CART, GEAR, RESUME, PAUSE, PALETTE, SCALE, SCREEN, PAD, SPEAKER, CHIP, MUTED, STICKS, FORWARD, STYLE };
+enum symbol { CART, GEAR, RESUME, PAUSE, PALETTE, SCALE, SCREEN, PAD, SPEAKER, CHIP, MUTED, STICKS, FORWARD, APP_GRID, ICON_LINK, STYLE };
 
 /* Shape coordinates are logical units relative to the icon center.
  * Round rectangles take half-extents, lines take a stroke radius. */
@@ -139,6 +139,11 @@ static int mi_glyph(float x, float y, enum symbol id)
         if (x < 0) { x = -x; y = -y; }
         return mi_disk(x-5.8f,y-2.9f,3.1f) ||
                (mi_disk(x-5.8f,y-2.9f,6) && !mi_disk(x-5.8f,y-2.9f,4.45f));
+    case APP_GRID:
+        return mi_disk(a-5.35f,b-5.35f,4.25f);
+    case ICON_LINK:
+        return mi_rect(x,y,5.5f,1,1) ||
+               (mi_rect(a-6,y,5.9f,5,5) && !mi_rect(a-6,y,4,3.1f,3.1f) && (a>3 || b>2.1f));
     case STYLE:
         return mi_rect((x+2*y+10)*.7071f,(x-2*y-10)*.7071f,7.6f,7.6f,1.35f) ||
                mi_line(a,y,0,4.75f,9.75f,-.125f,1.1f) ||

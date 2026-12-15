@@ -1,5 +1,6 @@
 /* Native-resolution Windows phone UI. SPDX-License-Identifier: GPL-3.0-or-later */
 #include "ui.h"
+#include "icon_tiles.h"
 #include "skins.h"
 #include "states.h"
 #include "retro.h"
@@ -198,12 +199,12 @@ static int tile(const struct ui *u, int row, int count, int selected)
 {
     int settings = u->page == SETTINGS, home = u->page == HOME;
     if (is_glass(style) || is_coast(style)) {
-        int y = settings ? 141 + row*43 : 151 + row*63, h = settings ? 39 : 55;
+        int y = settings ? 141 + row*38 : 151 + row*63, h = settings ? 35 : 55;
         if (is_coast(style)) coast_panel(17,y,398,h,settings ? 14 : 17,selected);
-        else lens(17,y,398,h,settings ? 19 : 23,selected);
+        else lens(17,y,398,h,settings ? 17 : 23,selected);
         return y+h/2;
     }
-    int h = settings ? 42 : 60;
+    int h = settings ? 37 : 60;
     int start = home ? first_system_row(u) : 0;
     int y = (settings ? 144 : 149) + h*row;
     if (start && row) y += 9;
@@ -369,18 +370,54 @@ static void volume_slider(const struct ui *u, int x, int y, int width, COLORREF 
     label(x+width+12,y-16,51,32,SMALL,ink,text,DT_RIGHT);
 }
 
+static const char *icon_name(int choice)
+{
+    return choice ? style_names[choice-1] : "Match theme";
+}
+
+static void icon_picker(int choice)
+{
+    _Static_assert(ARRAYSIZE(icon_tiles) == MENU_STYLES, "One phone icon per menu style");
+    if (is_glass(style)) lens(17,526,398,135,20,0);
+    else if (!is_coast(style)) round_box(19,526,394,135,17,look->panel);
+    label(36,531,275,35,BODY,look->text,icon_name(choice),DT_LEFT);
+    char count[16];
+    snprintf(count,sizeof count,"%d / %d",choice+1,MENU_STYLES+1);
+    label(322,531,70,35,SMALL,look->accent,count,DT_RIGHT);
+    for (int i = 0; i <= MENU_STYLES; ++i) {
+        int x = 36 + 40*i, y = 573;
+        if (i == choice) round_box(x,y,40,40,20,look->accent);
+        round_box(x+2,y+2,36,36,18,look->panel);
+        if (!i) {
+            mobile_glyph(x+20,y+20,ICON_LINK,look->accent);
+            continue;
+        }
+        /* Blend each 72 px tile at its native resolution over the panel or ring. */
+        GdiFlush();
+        for (int j = 0; j < 72; ++j) {
+            uint32_t *dst = (uint32_t *)pixels + (2*y+4+j)*PC_WIDTH + 2*x+4;
+            for (int k = 0; k < 72; ++k) {
+                uint32_t src = icon_tiles[i-1][j][k];
+                dst[k] = mix(dst[k],src,src >> 24,255);
+            }
+        }
+    }
+    label(30,620,372,35,MONO,look->secondary,choice ?
+          "Keep this icon when the menu style changes." : "The icon follows your menu style.",DT_CENTER);
+}
+
 static void settings_view(const struct ui *u)
 {
-    static const char *names[] = {"Game skin","Scale","Video","Buttons","Volume","Cores","Menu style","GTA sticks","Fast-forward"};
-    static const char *values[OPTIONS][3] = {
+    static const char *names[] = {"Game skin","Scale","Video","Buttons","Volume","Cores","Menu style","GTA sticks","Fast-forward",[APP_ICON]="App icon"};
+    static const char *values[OPTION_IDS][3] = {
         [SCALING] = {"Fit","Integer"}, [VIDEO] = {"Native","30 FPS"},
         [SWAP] = {"Standard","Swap A / B"}, [MUTE] = {"On","Muted"},
         [BACKEND] = {"Preferred","Built-in"}, [GTA_STICKS] = {"Off","On"},
         [SPEED] = {"2x","4x","8x"}
     };
-    static const enum symbol icons[] = {PALETTE,SCALE,SCREEN,PAD,SPEAKER,CHIP,STYLE,STICKS,FORWARD};
-    static const int colors[] = {4,1,5,2,3,6,0,7,4};
-    static const char *notes[OPTIONS][2] = {
+    static const enum symbol icons[] = {PALETTE,SCALE,SCREEN,PAD,SPEAKER,CHIP,STYLE,STICKS,FORWARD,[APP_ICON]=APP_GRID};
+    static const int colors[] = {4,1,5,2,3,6,0,7,4,[APP_ICON]=2};
+    static const char *notes[OPTION_IDS][2] = {
         [SCALING] = {"Fit fills the available space and keeps the original proportions.",
                      "Integer scaling preserves an even grid of square pixels."},
         [VIDEO] = {"Show each frame at the cartridge's original speed.",
@@ -417,7 +454,8 @@ static void settings_view(const struct ui *u)
             w = min(148,(size.cx+1)/2+3);
             skin_label(369-w,y-20,w,40,SMALL,active ? ink : look->secondary,name,DT_RIGHT);
         } else {
-            const char *value = i == MENU_STYLE ? style_names[style] : values[i][u->prefs[i]];
+            const char *value = i == MENU_STYLE ? style_names[style] :
+                i == APP_ICON ? icon_name(u->icon) : values[i][u->prefs[i]];
             w = measure(value,SMALL)+3;
             label(369-w,y-20,w,40,SMALL,active ? ink : look->secondary,value,DT_RIGHT);
         }
@@ -428,6 +466,8 @@ static void settings_view(const struct ui *u)
     if (is_coast(style)) coast_panel(13,526,406,135,20,0);
     if (u->cursor == MENU_STYLE) {
         style_picker();
+    } else if (u->cursor == APP_ICON) {
+        icon_picker(u->icon);
     } else if (u->cursor == THEME) {
         skin_picker(u->prefs[THEME]);
     } else {

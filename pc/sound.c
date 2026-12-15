@@ -18,7 +18,7 @@ static struct {
 
 /* Apply gain to this player's PCM only, including resampled mono sources.
  * Keep it across output restarts for pause, state loads and fast-forward. */
-static int volume_percent = 100;
+static int volume_percent = PC_DEFAULT_VOLUME_PERCENT;
 
 void pc_sound_volume(unsigned percent)
 {

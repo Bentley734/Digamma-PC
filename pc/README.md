@@ -1,6 +1,21 @@
-# Digamma for Windows
+# Digamma for Windows v0.5.4
 
 Digamma runs on the 3D phone through VODKA's native mod loader. You can also run `Digamma.exe` on its own. Both use the same library and preferences. Close the desktop player before opening Digamma in VODKA. One player at a time can write to the library.
+
+## Install or update in VODKA
+
+1. Download the [Windows x64 ZIP with five additional cores](https://github.com/Bentley734/Digamma-PC/releases/download/v0.5.4/Digamma-PC-v0.5.4-win64.zip) or the [built-in-only ZIP](https://github.com/Bentley734/Digamma-PC/releases/download/v0.5.4/Digamma-PC-v0.5.4-win64-builtin.zip). Both include the phone mod, desktop player and all 17 skin choices.
+2. Close GTA VI, VODKA and the desktop players. Extract the full ZIP to a writable folder outside VODKA. When updating, keep your existing `mods\Digamma` folder. Back up your ROMs, saves, states and any customized skins before replacing files.
+3. Open PowerShell beside the extracted `Install.ps1`. Run `.\Install.ps1 -WhatIf` to preview the changes and `.\Install.ps1` to install in `%LOCALAPPDATA%\VODKA`. For a portable installation use `.\Install.ps1 -VodkaDir 'D:\VODKA'` with your folder containing `vodka.exe`.
+4. Enable **Digamma.dll** in VODKA's native mods. Check for `mods\Digamma.dll` and the two files `mods\Digamma\Player.dll` and `mods\Digamma\Digamma.exe`.
+
+The installer checks the release files, keeps existing skins and backs up files it replaces outside the mods folder. If it reports an unfamiliar phone renderer, check for a newer build or move the conflicting renderer outside the mods folder before retrying. To undo an upgrade, close VODKA and follow `Restore.txt` in the backup folder.
+
+**Manual installation** — Copy `mods\Digamma.dll` and merge `mods\Digamma\` from the extracted ZIP into the same paths beside `vodka.exe`. Keep existing `roms`, `saves`, `states`, `system`, `preferences.bin` and `icon.bin`. Move any older standalone phone renderer such as `Spotify.dll` or `Plexify.dll` outside `mods`. Leave the separate player folders in place.
+
+**Using other phone apps** — [Spotify v0.1.1](https://github.com/Bentley734/Spotify-PC/releases/tag/v0.1.1) and [Plex v0.1.2](https://github.com/Bentley734/Plex-PC/releases/tag/v0.1.2) share the same `Digamma.dll`. Each installed player gets a tile. Spotify can play in the background during a cartridge. Plex pauses Spotify for video playback and resumes only a track that it paused. Digamma's volume starts at **50%** for new players and leaves the other apps' levels alone.
+
+**Desktop only** — Extract the ZIP to a writable folder and launch `mods\Digamma\Digamma.exe` directly. You can skip VODKA and the installer. If you already installed Digamma in VODKA, run that copy to use the same ROMs, preferences and saves.
 
 ## Play
 
@@ -23,7 +38,7 @@ The Windows build targets VODKA 0.7.0–0.7.3 and game 1.0.2.1. It uses the [lar
 
 Flat collections directly under `roms` work too. Organized copies take precedence. The index holds 256 cartridges. The limit per file is 32 MiB. Use separate, uncompressed game files. For optional firmware use `system` beside the player.
 
-The main Windows ZIP includes all five preferred cores in `cores`. **Settings → Cores → Preferred** is the default for new installations. You can play offline without running a download script. The smaller `win64-builtin.zip` omits those DLLs. Both ZIPs include all six built-in systems. See [NOTICE.txt](NOTICE.txt) for individual licenses and source links. Genesis Plus GX has noncommercial terms.
+The main Windows ZIP includes all five preferred cores in `cores`. **Settings → Cores → Preferred** is the default for new installations. You can play offline without running a download script. The smaller `win64-builtin.zip` omits those DLLs. Both ZIPs include all six built-in systems. See [NOTICE.txt](https://github.com/Bentley734/Digamma-PC/blob/v0.5.4/pc/NOTICE.txt) for individual licenses and source links. Genesis Plus GX has noncommercial terms.
 
 **Upgrading from built-in cores?** Select **Settings → Cores → Built-in** before opening an existing game to keep using its `.sav` files and save states. Preferred cores use separate saves. Changing backends closes the loaded game. See [Saves](#saves) for details.
 
@@ -31,7 +46,9 @@ If the matching DLL is absent, Preferred falls back to the built-in core. A fail
 
 ### Appearance
 
-Open **Settings → Menu style** and press left or right on the D-pad or keyboard to preview each style. You can also press **A** or **Enter** to cycle forward. Changes save automatically and apply to the library, settings, game lists and pause screen in both players.
+Open **Settings → Menu style** and press left or right on the D-pad or keyboard to preview each style. You can also press **A** or **Enter** to cycle forward. Changes save automatically and apply to the library, settings, game lists and pause screen in both players. The next phone launch uses the matching splash screen.
+
+With the shared VODKA renderer, **Settings → App icon** defaults to **Match theme**. Use left or right to move the selection ring through the [eight icon previews](https://github.com/Bentley734/Digamma-PC/blob/v0.5.4/docs/v0.5.4/icon-picker.png). The highlighted icon stays pinned when you change themes. Select the link symbol for **Match theme** to follow the menu style again. The [one-second splash screen](https://github.com/Bentley734/Digamma-PC/blob/v0.5.4/docs/v0.5.4/pc-splashes.png) always follows the menu. If iFruit still shows the previous icon, close and reopen the phone. Digamma saves this choice in `icon.bin` separately from the controller skin and menu settings.
 
 | Menu style | Appearance |
 | --- | --- |
@@ -69,7 +86,7 @@ Tap **LT** while locked or press **F2** to pause the cartridge and open Game too
 | Save states | Choose slot 1, 2 or 3. Press **X** on the controller or **S** on the keyboard. Press again to confirm replacing an existing save. Each slot shows a screenshot and local time. |
 | Load a state | Select a slot and press **A** or **Enter** twice. Release the buttons to resume. |
 | Quick Resume | When a game is available to resume, **Quick Resume** is the first row in the library. After restarting, press **A** or **Enter** to continue. Press **Up** from the first row to reach Settings. To resume another cartridge, open it and load its Quick Resume slot in Game tools. |
-| Volume | Press left or right for 5% steps. Press **A** or **Enter** to mute or restore the last level. Only Digamma's sound changes. |
+| Volume | Starts at 50% and remembers your setting. Press left or right for 5% steps. Press **A** or **Enter** to mute or restore the last level. Only Digamma's sound changes. |
 | Fast-forward | Set 2×, 4× or 8×. During play, hold **R3** (click the right stick) or **Tab**. Release to return to normal speed and sound. Actual speed depends on the hardware and core. |
 
 Volume and fast-forward speed also appear in **Settings**. Both players remember these settings. A quick R3 tap only goes back when shortcuts are on. Releasing a long press resumes normal speed in either profile.
@@ -122,10 +139,15 @@ PlayStation button names assume a controller mapped to XInput. Native DualSense 
 
 Use Python 3.10+ with Pillow, Git, LLVM-MinGW UCRT x64, and stable Rust for `x86_64-pc-windows-msvc` with Visual Studio C++ Build Tools. The tested compilers are LLVM-MinGW 20261202 and Rust 1.100.1. Extract LLVM-MinGW under `build/toolchain`, add its bin to PATH or supply `--llvm <directory>`.
 
-Run these commands from the repository root in PowerShell. For source builds, copy the five DLLs from the main Windows ZIP to `build/pc/Digamma/cores` first. The optional downloader checks SHA-256 against the tested DLLs. If the nightlies rotate, use the release DLLs or pass `--archives <folder>` with the matching per-core ZIPs.
+To reproduce the shared phone integration, build the player with `python build_pc.py --desktop` in the Digamma source root. The five additional cores are optional. Copy them from the main ZIP to `build/pc/Digamma/cores` or run `python pc/fetch_cores.py`. The downloader checks SHA-256 against the tested DLLs. If the nightlies rotate, use the release DLLs or pass `--archives <folder>` with the matching per-core ZIPs.
+
+The v0.5.4 source bundle includes the shared renderer under `Plexify-PC/paired`. You can also use [Spotify-PC v0.1.1's paired directory](https://github.com/Bentley734/Spotify-PC/tree/v0.1.1/paired). In that directory, run `cargo fetch --locked` once to populate the Cargo cache, then `python build.py`. Use `paired/build/Digamma.dll` as `mods\Digamma.dll` and copy Digamma's `build/pc/Digamma/` into `mods/Digamma/`. The themed iFruit icons, splash screens and support for all three apps are in this shared build.
+
+### Standalone phone renderer for development
+
+The following commands build and test the original Digamma-only renderer. Its installer replaces the shared renderer when updating, so use a separate development installation if you also use Spotify or Plex. Run from the Digamma source root in PowerShell.
 
 ```powershell
-python pc/fetch_cores.py
 python build_pc.py
 python build_pc.py --test
 python -m pc.vodka.build --test
@@ -133,13 +155,13 @@ python -m pc.vodka.build --test
 .\pc\install.ps1
 ```
 
-The full build fetches the pinned GPL renderer and its locked Cargo dependencies. For just the desktop player run `python build_pc.py --desktop` without Rust. Build outputs are `build/pc/Digamma.dll` and `build/pc/Digamma/`. Install those two items only. For a custom installation pass `-Destination 'D:\VODKA\mods'`. The installer refuses differing files unless you pass `-Update`, which backs up replaced files. It never copies ROMs, saves or preferences. To disable the mod, close the game and disable Digamma in VODKA's Mods tab. Keep the Digamma subfolder for its library and desktop player.
+The standalone build fetches the pinned GPL renderer and its locked Cargo dependencies. For a custom installation pass `-Destination 'D:\VODKA\mods'` to `pc\install.ps1`. This development installer refuses differing files unless you pass `-Update`, which backs up replaced files. It never copies ROMs, saves or preferences. Disabling **Digamma.dll** in VODKA's Mods tab disables all tiles served by that renderer. Keep the Digamma subfolder for its library and desktop player.
 
 ### Packaging a release
 
-With Python 3.11+, run `python -m pc.core_bundle` once to cache the checked core sources and Windows build templates. After testing, run `python pc/package.py` from a clean checkout with the release changes staged or committed. Packaging works offline and requires all five pinned DLLs. It produces the main and built-in-only Windows ZIPs, the matching source ZIP and SHA-256 checksums under `build/release`.
+With Python 3.11+, run `python -m pc.core_bundle` once to cache the checked core sources and Windows build templates. For release packaging, check out Spotify-PC v0.1.1 in a sibling folder named `Plexify-PC` and build the shared renderer there as described above. After testing, run `python pc/package.py` from the Digamma checkout with the release changes staged or committed. Packaging works offline and requires all five pinned DLLs. It produces the main and built-in-only Windows ZIPs, the matching source ZIP and SHA-256 checksums under `build/release/v0.5.4`.
 
-The source release includes each core under `vendor/libretro-cores/`. Extract the individual ZIP and follow the `libretro-build-windows-x64` job in its `.gitlab-ci.yml` with the included MinGW templates. mGBA uses CMake. The other four use Make. The source ZIPs omit unrelated test cartridges, application builds and CI fixtures. See [NOTICE.txt](NOTICE.txt) for the original source trees and build records.
+The source release includes each core under `vendor/libretro-cores/`. Extract the individual ZIP and follow the `libretro-build-windows-x64` job in its `.gitlab-ci.yml` with the included MinGW templates. mGBA uses CMake. The other four use Make. The source ZIPs omit unrelated test cartridges, application builds and CI fixtures. See [NOTICE.txt](https://github.com/Bentley734/Digamma-PC/blob/v0.5.4/pc/NOTICE.txt) for the original source trees and build records.
 
 ### Verification
 
