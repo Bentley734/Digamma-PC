@@ -48,6 +48,12 @@ struct ui {
     char feedback[128];
 };
 
+/* Quick Resume, when available, precedes all systems. Settings is always last. */
+static inline int first_system_row(const struct ui *u)
+{
+    return u->loaded[0] || u->recent[0];
+}
+
 static inline unsigned fast_factor(const struct ui *u) { return 2u << u->prefs[SPEED]; }
 static inline unsigned volume_level(const struct ui *u)
 {

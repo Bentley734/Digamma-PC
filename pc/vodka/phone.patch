@@ -151,65 +151,176 @@
 +            1 => Self::Digamma,
              2 => Self::DuckDuckGo,
              _ => Self::None,
-@@ -147,5 +147,5 @@
- /// driving the brief animated splash + loading spinner (~850ms) on app launch.
+@@ -144,8 +144,34 @@
+ static START_TIME: OnceLock<Instant> = OnceLock::new();
+ static LAST_F7_MS: AtomicU64 = AtomicU64::new(0);
+-/// Timestamp (`ms` since `START_TIME`) when the current custom phone app opened,
+-/// driving the brief animated splash + loading spinner (~850ms) on app launch.
++// Both phone entry points use open_app. Keep the same deadline across
++// focus changes and repeated open notifications during a single launch.
  static APP_OPENED_MS: AtomicU64 = AtomicU64::new(0);
 -const SPLASH_MIN_MS: u64 = 850;
-+const SPLASH_MIN_MS: u64 = 0;
++const SPLASH_MS: u64 = 1_000;
++const SPLASH: &[u8; 864 * 1536 * 4] = include_bytes!("splash.bgra");
++
++pub(crate) fn splash_active() -> bool {
++    let opened = APP_OPENED_MS.load(Ordering::Acquire);
++    let now = start_time().elapsed().as_millis() as u64;
++    active_app() == PhoneApp::Digamma && now.saturating_sub(opened) < SPLASH_MS
++}
++
++#[cfg(test)]
++#[test]
++fn splash_lasts_one_second_per_open() {
++    open_app(PhoneApp::None);
++    open_app(PhoneApp::Digamma);
++    assert!(splash_active());
++    let opened = APP_OPENED_MS.load(Ordering::Acquire);
++    assert_eq!(SPLASH_MS, 1000);
++    std::thread::sleep(std::time::Duration::from_millis(5));
++    open_app(PhoneApp::Digamma);
++    assert_eq!(APP_OPENED_MS.load(Ordering::Acquire), opened);
++    open_app(PhoneApp::None);
++    assert!(!splash_active());
++    open_app(PhoneApp::Digamma);
++    assert!(splash_active());
++    assert!(APP_OPENED_MS.load(Ordering::Acquire) > opened);
++    open_app(PhoneApp::None);
++}
  
  /// Persistent diagnostic log file (`%TEMP%\victory-phone-yt.log`) so runtime
-@@ -158,5 +158,5 @@
+@@ -158,5 +184,5 @@
  
  pub fn diag_log_path() -> PathBuf {
 -    crate::home().join("logs").join(format!("{}.log", crate::MOD_NAME))
 +    crate::home().join(format!("{}.log", crate::MOD_NAME))
  }
  
-@@ -280,5 +280,5 @@
+@@ -254,4 +280,7 @@
+     if prev != app {
+         let open = app != PhoneApp::None;
++        if open {
++            APP_OPENED_MS.store(start_time().elapsed().as_millis() as u64, Ordering::Release);
++        }
+         tracing::info!(?prev, ?app, "phone-yt: custom phone app changed");
+         diag_log(&format!(
+@@ -259,6 +288,5 @@
+             OPENED_VIA_F7.load(Ordering::Relaxed)
+         ));
+-        // Clear any stale frame from a different app so the newly opened app
+-        // immediately shows its own loading splash until WebView2 submits a frame.
++        // Never carry a previous session's frame over the new launch screen.
+         {
+             let generation = FRAME_GEN.fetch_add(1, Ordering::Relaxed) + 1;
+@@ -270,6 +298,4 @@
+         }
+         if open {
+-            let now_ms = start_time().elapsed().as_millis() as u64;
+-            APP_OPENED_MS.store(now_ms, Ordering::Release);
+             set_cursor_norm(0.5, 0.5, true);
+         } else {
+@@ -280,5 +306,5 @@
  
  pub fn set_youtube_open(open: bool) {
 -    open_app(if open { PhoneApp::YouTube } else { PhoneApp::None });
 +    open_app(if open { PhoneApp::Digamma } else { PhoneApp::None });
  }
  
-@@ -352,5 +352,5 @@
+@@ -352,5 +378,5 @@
      guard.generation = generation;
      if generation == 1 || generation == 30 {
 -        diag_log(&format!("WebView2 submitted frame #{generation} ({width}x{height})"));
 +        diag_log(&format!("Digamma submitted frame #{generation} ({width}x{height})"));
      }
  }
-@@ -768,4 +768,8 @@
- ) -> [u8; 4] {
-     if !show_splash && src.width > 0 && src.height > 0 && !src.bgra.is_empty() {
-+        if (src.width, src.height) == (dst_w, dst_h) {
-+            let off = ((dy * dst_w + dx) * 4) as usize;
-+            return [src.bgra[off], src.bgra[off + 1], src.bgra[off + 2], 255];
-+        }
-         let sx = ((dx as u64 * src.width as u64) / dst_w as u64).min(src.width as u64 - 1) as usize;
-         let sy = ((dy as u64 * src.height as u64) / dst_h as u64).min(src.height as u64 - 1) as usize;
-@@ -773,5 +777,6 @@
-         return [src.bgra[off], src.bgra[off + 1], src.bgra[off + 2], 255];
-     }
--    sample_splash_bgra(app, spin_rad, dx, dy, dst_w, dst_h)
-+    let _ = (app, spin_rad);
-+    [22, 17, 15, 255]
+@@ -753,13 +779,9 @@
  }
  
-@@ -791,5 +796,5 @@
+-/// Sample either the live WebView2 BGRA buffer or the active app's loading
+-/// splash + spinner while launching or waiting for WebView2.
+-#[allow(clippy::too_many_arguments)]
++/// Sample the full portrait artwork or the latest player frame.
+ #[inline]
+ fn sample_source_bgra(
+     src: &LatestFrame,
+-    app: PhoneApp,
+     show_splash: bool,
+-    spin_rad: f32,
+     dx: u32,
+     dy: u32,
+@@ -767,11 +789,16 @@
+     dst_h: u32,
+ ) -> [u8; 4] {
+-    if !show_splash && src.width > 0 && src.height > 0 && !src.bgra.is_empty() {
+-        let sx = ((dx as u64 * src.width as u64) / dst_w as u64).min(src.width as u64 - 1) as usize;
+-        let sy = ((dy as u64 * src.height as u64) / dst_h as u64).min(src.height as u64 - 1) as usize;
+-        let off = (sy * src.width as usize + sx) * 4;
+-        return [src.bgra[off], src.bgra[off + 1], src.bgra[off + 2], 255];
+-    }
+-    sample_splash_bgra(app, spin_rad, dx, dy, dst_w, dst_h)
++    let (pixels, w, h) = if show_splash {
++        (&SPLASH[..], 864, 1536)
++    } else {
++        (&src.bgra[..], src.width, src.height)
++    };
++    let (x, y) = if (w, h) == (dst_w, dst_h) {
++        (dx, dy)
++    } else {
++        (dx * w / dst_w, dy * h / dst_h)
++    };
++    let off = ((y * w + x) * 4) as usize;
++    [pixels[off], pixels[off + 1], pixels[off + 2], 255]
+ }
+ 
+@@ -780,7 +807,5 @@
+     slot: &mut UploadSlot,
+     src: &LatestFrame,
+-    app: PhoneApp,
+     show_splash: bool,
+-    spin_rad: f32,
+     cursor: (f32, f32, bool),
+     dst_srgb: bool,
+@@ -791,5 +816,5 @@
      let cx = (cursor.0 * w as f32) as i32;
      let cy = (cursor.1 * h as f32) as i32;
 -    let show_cursor = cursor.2 && !show_splash;
 +    let show_cursor = false;
      let scale = ((w.min(h) as f32) / 300.0).round().max(2.0) as i32;
      let pointer = CURSOR_POINTER.load(Ordering::Relaxed);
-@@ -876,5 +881,5 @@
+@@ -803,5 +828,5 @@
+ 
+         for x in 0..w {
+-            let mut bgra = sample_source_bgra(src, app, show_splash, spin_rad, x, y, w, h);
++            let mut bgra = sample_source_bgra(src, show_splash, x, y, w, h);
+ 
+             if cursor_row && let Some(px) = cursor_pixel(pointer, x as i32 - cx, dy_c, scale) {
+@@ -876,13 +901,11 @@
  
      let mut blitter = BLITTER.lock().unwrap_or_else(|e| e.into_inner());
 -    let cursor = cursor_norm();
+-    let now_ms = start_time().elapsed().as_millis() as u64;
+-    let elapsed_ms = now_ms.saturating_sub(APP_OPENED_MS.load(Ordering::Acquire));
 +    let cursor = (0.0_f32, 0.0_f32, false);
-     let now_ms = start_time().elapsed().as_millis() as u64;
-     let elapsed_ms = now_ms.saturating_sub(APP_OPENED_MS.load(Ordering::Acquire));
+     let app = active_app();
+     let src_gen = FRAME_GEN.load(Ordering::Relaxed);
+-    let in_min_splash = elapsed_ms < SPLASH_MIN_MS;
+-    let anim_tick = if in_min_splash || src_gen == 0 { (now_ms / 33) << 1 } else { 0 };
++    // The launch frame is static. Upload it once and invalidate on expiry.
++    let in_min_splash = splash_active();
+     let cursor_key = (((cursor.0.to_bits() as u64) << 33) | ((cursor.1.to_bits() as u64) << 1) | (cursor.2 as u64))
+-        ^ anim_tick
++        ^ ((in_min_splash as u64) << 1)
+         ^ ((app as u64) << 60)
+         ^ ((CURSOR_POINTER.load(Ordering::Relaxed) as u64) << 62);
+@@ -898,7 +921,6 @@
+         let src = LATEST_FRAME.lock().unwrap_or_else(|e| e.into_inner());
+         let show_splash = in_min_splash || src.width == 0 || src.height == 0 || src.bgra.is_empty();
+-        let spin_rad = (elapsed_ms as f32 * 0.0075).rem_euclid(std::f32::consts::TAU);
+         let dst_srgb = matches!(desc.Format, DXGI_FORMAT_R8G8B8A8_UNORM_SRGB | DXGI_FORMAT_B8G8R8A8_UNORM_SRGB);
+-        fill_upload(slot, &src, app, show_splash, spin_rad, cursor, dst_srgb);
++        fill_upload(slot, &src, show_splash, cursor, dst_srgb);
+         blitter.last_uploaded_gen = src.generation;
+         blitter.last_cursor_key = cursor_key;
 --- a/src/phone_yt/hooks.rs
 +++ b/src/phone_yt/hooks.rs
 @@ -23,5 +23,5 @@
@@ -219,7 +330,8 @@
 +use super::detour;
  
  /// Verified build SHA-256 of `game_scarlett_master.exe` (Series 1.0.2.1).
-@@ -154,12 +154,18 @@
+@@ -153,13 +153,19 @@
+ const HASH_TEMP_EXIT_LOWER: u32 = joaat_lower(b"TEMP_EXIT_SCREEN");
  const HASH_TEMP_EXIT_CASE: u32 = joaat_case(b"TEMP_EXIT_SCREEN");
 +// B also posts TEMP_EXIT_SCREEN. The player owns Back at every menu level.
 +pub(super) fn handle_app_event(hash: u32) {
@@ -249,7 +361,7 @@
 +    static LABEL: &[u8] = b"Digamma\0";
      // Flags verified from FUN_1427d5740 / FUN_1427d5560: type=0xb, flags=0xff01_0000_0002.
      let flags: u64 = 0x0000_ff01_0000_0002;
-@@ -934,23 +940,11 @@
+@@ -934,60 +940,27 @@
              phone_screen::set_phone_open(true);
  
 -            // While YouTube is open on the 3D phone screen, swallow CELLPHONE UI
@@ -259,11 +371,28 @@
 -                    || is_hash(ev.hash_param, HASH_TEMP_EXIT_LOWER, HASH_TEMP_EXIT_CASE)
 -                {
 -                    phone_screen::set_youtube_open(false);
--                }
 +                handle_app_event(ev.hash_param);
-                 return 1;
-             }
- 
++                return 1;
++            }
++
++            match tile::home_event(ev.hash_param) {
++                tile::HomeEvent::Focus => {
++                    write_focused_label_youtube(fns);
++                    // Alternate Messages and Camera so the phone refreshes its focus label.
++                    let (alt_hash, alt_idx) = if LAST_STOCK_APP_ID.load(Ordering::Relaxed) == 0xde4c_1007 {
++                        (0x2558_4db6_u32, 2_i32)
++                    } else {
++                        (0xde4c_1007_u32, 0_i32)
++                    };
++                    LAST_STOCK_APP_ID.store(alt_hash, Ordering::Relaxed);
++                    let mut ev_alt = ev;
++                    ev_alt.hash_param = alt_hash;
++                    ev_alt.int_param = alt_idx;
++                    return unsafe { (fns.orig_post_event)(mgr, channel_hash, &ev_alt) };
+                 }
+-                return 1;
+-            }
+-
 -        // Track focus on our injected YouTube and DuckDuckGo app tiles.
 -        if ev.hash_param == APP_YOUTUBE_ID || ev.hash_param == APP_DDG_ID {
 -            let which = if ev.hash_param == APP_YOUTUBE_ID {
@@ -272,13 +401,25 @@
 -                PhoneApp::DuckDuckGo
 -            };
 -            FOCUSED_CUSTOM_APP.store(which as u8, Ordering::Release);
-+        if ev.hash_param == APP_YOUTUBE_ID {
-+            FOCUSED_CUSTOM_APP.store(PhoneApp::Digamma as u8, Ordering::Release);
-             write_focused_label_youtube(fns);
-             // Forward an alternating non-adjacent stock app focus event
-@@ -972,11 +966,6 @@
-             match FOCUSED_CUSTOM_APP.load(Ordering::Acquire) {
-                 1 => {
+-            write_focused_label_youtube(fns);
+-            // Forward an alternating non-adjacent stock app focus event
+-            // (Messages <-> Camera) so `UiHomeScreenApp` always fires
+-            // PropertyChanged on `_appHomeScreenFocusedAppLabel` even when
+-            // stepping directly between YouTube and DuckDuckGo.
+-            let last_stock = LAST_STOCK_APP_ID.load(Ordering::Relaxed);
+-            let (alt_hash, alt_idx) = if last_stock == 0xde4c_1007 {
+-                (0x2558_4db6_u32, 2_i32) // Camera (row 0)
+-            } else {
+-                (0xde4c_1007_u32, 0_i32) // Messages (row 0)
+-            };
+-            LAST_STOCK_APP_ID.store(alt_hash, Ordering::Relaxed);
+-            let mut ev_alt = ev;
+-            ev_alt.hash_param = alt_hash;
+-            ev_alt.int_param = alt_idx;
+-            return unsafe { (fns.orig_post_event)(mgr, channel_hash, &ev_alt) };
+-        } else if is_hash(ev.hash_param, HASH_LAUNCH_LOWER, HASH_LAUNCH_CASE) {
+-            match FOCUSED_CUSTOM_APP.load(Ordering::Acquire) {
+-                1 => {
 -                    phone_screen::diag_log("LAUNCHING YouTube from phone home screen tile!");
 -                    phone_screen::open_app(PhoneApp::YouTube);
 -                    return 1;
@@ -286,21 +427,131 @@
 -                2 => {
 -                    phone_screen::diag_log("LAUNCHING DuckDuckGo from phone home screen tile!");
 -                    phone_screen::open_app(PhoneApp::DuckDuckGo);
-+                    phone_screen::diag_log("Launching Digamma from the phone home screen");
-+                    phone_screen::open_app(PhoneApp::Digamma);
-                     return 1;
-                 }
-@@ -1148,7 +1137,4 @@
-                     std::ptr::copy_nonoverlapping(elem.cast::<u8>(), dst, 96);
-                     *(dst.add(off).cast::<u32>()) = APP_YOUTUBE_ID;
+-                    return 1;
+-                }
+-                _ => {}
+-            }
+-        } else if ev.hash_param != 0
+-            && !is_hash(ev.hash_param, HASH_EXIT_LOWER, HASH_EXIT_CASE)
+-            && !is_hash(ev.hash_param, HASH_TEMP_EXIT_LOWER, HASH_TEMP_EXIT_CASE)
+-        {
+-            FOCUSED_CUSTOM_APP.store(0, Ordering::Release);
+-            LAST_STOCK_APP_ID.store(ev.hash_param, Ordering::Relaxed);
+-        }
++                tile::HomeEvent::Launched => return 1,
++                tile::HomeEvent::Pass => {}
++            }
+         }
+     }
+@@ -1070,26 +1043,16 @@
+     0x1a7e_17bc, // Photos
+     0x590c_3b27, // Mail
+-    0x6eaf_6b7d, // News (bright red icon — ideal base for our YouTube tile!)
++    0x6eaf_6b7d, // News
+     0x5e18_de2b, // Weather
+     0xc55f_9698, // Reminders
+     0xa4fe_b6f7, // Settings
+ ];
+-const RED_ICON_APP_ID: u32 = 0x6eaf_6b7d;
+-
+-/// Aligned 128-byte buffers holding our cloned C# wrappers (`fwuiDataListItem`)
+-/// and inner `AppTileData` structs for YouTube (#11) and DuckDuckGo (#12), zero GC alloc!
+-#[repr(C, align(16))]
+-struct FakeTileBuf([u8; 128]);
+-static mut FAKE_YT_WRAPPER: FakeTileBuf = FakeTileBuf([0u8; 128]);
+-static mut FAKE_YT_DATA: FakeTileBuf = FakeTileBuf([0u8; 128]);
+-static mut FAKE_DDG_WRAPPER: FakeTileBuf = FakeTileBuf([0u8; 128]);
+-static mut FAKE_DDG_DATA: FakeTileBuf = FakeTileBuf([0u8; 128]);
+-static FAKE_YT_WRAPPER_MT: AtomicUsize = AtomicUsize::new(0);
+-static FAKE_YT_TILE_READY: AtomicBool = AtomicBool::new(false);
+-static FAKE_YT_TILE_HAS_RED: AtomicBool = AtomicBool::new(false);
++
++#[path = "tile.rs"]
++mod tile;
++
+ static PHONE_APPLIST_COLL: AtomicUsize = AtomicUsize::new(0);
+ static PHONE_APPLIST_REAL_COUNT: AtomicU32 = AtomicU32::new(0);
+ static LOGGED_GET_COUNT: AtomicBool = AtomicBool::new(false);
+-static LOGGED_WRAPPER_SAMPLE: AtomicBool = AtomicBool::new(false);
+ static ENUM_INJECT_COUNT: AtomicU32 = AtomicU32::new(0);
+ static GET_ITEM_INJECT_COUNT: AtomicU32 = AtomicU32::new(0);
+@@ -1124,117 +1087,4 @@
+ }
+ 
+-/// Attempts to clone a stock phone home-screen tile (either inline or via its
+-/// 1-hop `Data` child pointer `0xbe9e0d90`) into `FAKE_YT_WRAPPER` + `FAKE_YT_DATA`
+-/// with `_cellphoneAppId` patched to `APP_YOUTUBE_ID`.
+-fn try_clone_phone_tile(elem: *mut c_void, idx: u32) {
+-    if elem.is_null() || !is_readable_ptr(elem as usize, 96) {
+-        return;
+-    }
+-    if FAKE_YT_TILE_HAS_RED.load(Ordering::Relaxed) {
+-        return;
+-    }
+-
+-    let wrapper_words = unsafe { std::slice::from_raw_parts(elem.cast::<u32>(), 24) };
+-    let wrapper_qwords = unsafe { std::slice::from_raw_parts(elem.cast::<usize>(), 12) };
+-
+-    // 1. Direct check inside `elem[0..96]`.
+-    for (wi, &w) in wrapper_words.iter().enumerate() {
+-        if STOCK_PHONE_APP_IDS.contains(&w) {
+-            let off = wi * 4;
+-            let is_red = w == RED_ICON_APP_ID;
+-            if !FAKE_YT_TILE_READY.load(Ordering::Relaxed) || is_red {
+-                unsafe {
+-                    let dst = (&raw mut FAKE_YT_WRAPPER.0).cast::<u8>();
+-                    std::ptr::copy_nonoverlapping(elem.cast::<u8>(), dst, 96);
+-                    *(dst.add(off).cast::<u32>()) = APP_YOUTUBE_ID;
 -                    let dst_ddg = (&raw mut FAKE_DDG_WRAPPER.0).cast::<u8>();
 -                    std::ptr::copy_nonoverlapping(elem.cast::<u8>(), dst_ddg, 96);
 -                    *(dst_ddg.add(off).cast::<u32>()) = APP_DDG_ID;
-                 }
-                 FAKE_YT_WRAPPER_MT.store(wrapper_qwords[0], Ordering::Release);
-@@ -1198,17 +1184,4 @@
-                         *(dst_wrap.add(child_ptr_off).cast::<usize>()) = dst_data as usize;
- 
+-                }
+-                FAKE_YT_WRAPPER_MT.store(wrapper_qwords[0], Ordering::Release);
+-                FAKE_YT_TILE_READY.store(true, Ordering::Release);
+-                if is_red {
+-                    FAKE_YT_TILE_HAS_RED.store(true, Ordering::Release);
+-                }
+-                phone_screen::diag_log(&format!(
+-                    "CLONED inline phone tile! idx={idx} src_app_id={w:#010x} off={off:#x} red={is_red}"
+-                ));
+-            }
+-            return;
+-        }
+-    }
+-
+-    // 2. 1-hop check: wrapper object's `Data` child pointer (`0xbe9e0d90`).
+-    for (qi, &child) in wrapper_qwords.iter().enumerate().skip(1) {
+-        if !is_readable_ptr(child, 96) {
+-            continue;
+-        }
+-        let child_words = unsafe { std::slice::from_raw_parts(child as *const u32, 24) };
+-        for (wi, &w) in child_words.iter().enumerate() {
+-            if STOCK_PHONE_APP_IDS.contains(&w) {
+-                let child_ptr_off = qi * 8;
+-                let app_id_off = wi * 4;
+-                let is_red = w == RED_ICON_APP_ID;
+-                if !FAKE_YT_TILE_READY.load(Ordering::Relaxed) || is_red {
+-                    unsafe {
+-                        let dst_data = (&raw mut FAKE_YT_DATA.0).cast::<u8>();
+-                        std::ptr::copy_nonoverlapping(child as *const u8, dst_data, 96);
+-                        *(dst_data.add(app_id_off).cast::<u32>()) = APP_YOUTUBE_ID;
+-                        if app_id_off == 0x08 {
+-                            // Verified `AppTileData` layout:
+-                            // +0x08 = _cellphoneAppId (u32)
+-                            // +0x0c = _appLabel GXT2 hash (u32, e.g. CT_NEWS)
+-                            // +0x10 = _appTiledTextureId (u64)
+-                            // +0x18 = _notificationVisible (u8 = 0)
+-                            // +0x19 = _isAppEnabled (u8 = 1)
+-                            *(dst_data.add(0x0c).cast::<u32>()) = YT_LABEL_HASH;
+-                            *(dst_data.add(0x10).cast::<u64>()) = YT_TILED_TEX_ID;
+-                            *dst_data.add(0x18) = 0;
+-                            *dst_data.add(0x19) = 1;
+-                        }
+-
+-                        let dst_wrap = (&raw mut FAKE_YT_WRAPPER.0).cast::<u8>();
+-                        std::ptr::copy_nonoverlapping(elem.cast::<u8>(), dst_wrap, 96);
+-                        *(dst_wrap.add(child_ptr_off).cast::<usize>()) = dst_data as usize;
+-
 -                        // Clone the second custom tile for DuckDuckGo (#12).
 -                        let dst_ddg_data = (&raw mut FAKE_DDG_DATA.0).cast::<u8>();
 -                        std::ptr::copy_nonoverlapping(child as *const u8, dst_ddg_data, 96);
@@ -314,9 +565,63 @@
 -                        let dst_ddg_wrap = (&raw mut FAKE_DDG_WRAPPER.0).cast::<u8>();
 -                        std::ptr::copy_nonoverlapping(elem.cast::<u8>(), dst_ddg_wrap, 96);
 -                        *(dst_ddg_wrap.add(child_ptr_off).cast::<usize>()) = dst_ddg_data as usize;
-                     }
-                     FAKE_YT_WRAPPER_MT.store(wrapper_qwords[0], Ordering::Release);
-@@ -1349,8 +1322,8 @@
+-                    }
+-                    FAKE_YT_WRAPPER_MT.store(wrapper_qwords[0], Ordering::Release);
+-                    FAKE_YT_TILE_READY.store(true, Ordering::Release);
+-                    if is_red {
+-                        FAKE_YT_TILE_HAS_RED.store(true, Ordering::Release);
+-                    }
+-                    phone_screen::diag_log(&format!(
+-                        "CLONED 1-hop phone tile! idx={idx} src_app_id={w:#010x} child_ptr_off={child_ptr_off:#x} app_id_off={app_id_off:#x} red={is_red} data[0..12]={:08x?}",
+-                        &child_words[..12]
+-                    ));
+-                }
+-                return;
+-            }
+-        }
+-    }
+-
+-    // Fallback: if we haven't matched a stock hash yet on idx 0, still log the
+-    // wrapper's qwords once so we can inspect its exact structure.
+-    if idx == 0 && !LOGGED_WRAPPER_SAMPLE.swap(true, Ordering::Relaxed) {
+-        phone_screen::diag_log(&format!(
+-            "Phone tile[0] wrapper sample: elem={elem:p} qwords[0..8]={:016x?}",
+-            &wrapper_qwords[..8]
+-        ));
+-    }
+-}
+-
+ struct ProxyEnumState {
+     orig_cb: ManagedDelegate,
+@@ -1247,5 +1097,4 @@
+ struct ProxyGetItemState {
+     orig_cb: ManagedDelegate,
+-    idx: u32,
+ }
+ 
+@@ -1292,5 +1141,5 @@
+ ) {
+     let state = unsafe { &mut *state_ptr.cast::<ProxyGetItemState>() };
+-    try_clone_phone_tile(elem, state.idx);
++    unsafe { tile::Tile::observe(&tile::DIGAMMA, elem) };
+     unsafe { call_get_item_cb(&state.orig_cb, elem_type, elem) };
+ }
+@@ -1306,5 +1155,5 @@
+     state.item_count = idx + 1;
+     if state.is_phone_list && idx >= 0 {
+-        try_clone_phone_tile(elem, idx as u32);
++        unsafe { tile::Tile::observe(&tile::DIGAMMA, elem) };
+     }
+     let ret = unsafe { call_managed_cb(&state.orig_cb, elem_type, idx, elem) };
+@@ -1316,6 +1165,5 @@
+ ///
+ /// Captures `UiHomeScreenApp._homeScreenDynamicAppList`'s managed collection
+-/// pointer and returns `real_count + 1` so `WPAN_AppList` allocates an 11th
+-/// `app_tile` for our custom YouTube app.
++/// pointer and reserves one extra slot at the end for Digamma.
+ extern "system" fn hook_managed_get_count(param_1: *mut c_void) -> u32 {
+     let Some(fns) = FNS.get() else {
+@@ -1349,8 +1197,8 @@
                      phone_screen::diag_log(&format!(
                          "GetCount(UiHomeScreenApp._homeScreenDynamicAppList): coll={coll:p} real={real_count} -> returning {}",
 -                        real_count + 2
@@ -327,29 +632,71 @@
 +                return real_count + 1;
              }
          }
-@@ -1376,13 +1349,10 @@
+@@ -1361,7 +1209,5 @@
+ /// Detour for `FUN_145728d80` (`ManagedIList::GetItemAt`).
+ ///
+-/// For `UiHomeScreenApp._homeScreenDynamicAppList`:
+-/// - `idx < real_count`: clones tile #6 (bright red icon) into `FAKE_YT_WRAPPER` + `FAKE_YT_DATA`.
+-/// - `idx == real_count`: serves our cloned YouTube tile to `WPAN_AppList`!
++/// Bind Digamma after the current stock count, even when the phone list shrinks.
+ extern "system" fn hook_managed_list_get_item(
+     domain_id: u32,
+@@ -1376,26 +1222,14 @@
      if phone_coll != 0 && list_obj as usize == phone_coll && !cb.is_null() {
          let real_count = PHONE_APPLIST_REAL_COUNT.load(Ordering::Acquire);
 -        if (idx == real_count || idx == real_count + 1)
-+        if idx == real_count
-             && FAKE_YT_TILE_READY.load(Ordering::Acquire)
-         {
-             let mt = FAKE_YT_WRAPPER_MT.load(Ordering::Acquire) as *mut c_void;
+-            && FAKE_YT_TILE_READY.load(Ordering::Acquire)
+-        {
+-            let mt = FAKE_YT_WRAPPER_MT.load(Ordering::Acquire) as *mut c_void;
 -            let (name, fake_ptr) = if idx == real_count {
 -                ("YouTube", unsafe { (&raw mut FAKE_YT_WRAPPER.0).cast::<c_void>() })
 -            } else {
 -                ("DuckDuckGo", unsafe { (&raw mut FAKE_DDG_WRAPPER.0).cast::<c_void>() })
 -            };
-+            let name = "Digamma";
-+            let fake_ptr = unsafe { (&raw mut FAKE_YT_WRAPPER.0).cast::<c_void>() };
-             let orig_cb = unsafe { *cb };
-             unsafe { call_get_item_cb(&orig_cb, mt, fake_ptr) };
-@@ -1453,25 +1423,7 @@
-         let inject_idx = state.item_count;
-         let yt_ptr = unsafe { (&raw mut FAKE_YT_WRAPPER.0).cast::<c_void>() };
+-            let orig_cb = unsafe { *cb };
+-            unsafe { call_get_item_cb(&orig_cb, mt, fake_ptr) };
+-            let n = GET_ITEM_INJECT_COUNT.fetch_add(1, Ordering::Relaxed) + 1;
+-            if n <= 8 {
+-                phone_screen::diag_log(&format!(
+-                    "GetItemAt(idx={idx}) -> INJECTED {name} tile #{n} into phone home screen!"
+-                ));
+-            }
++        if tile::bind_extra(&tile::DIGAMMA, idx, real_count, |tile| {
++            unsafe { call_get_item_cb(&*cb, tile.row_type(), tile.as_row()) };
++            if GET_ITEM_INJECT_COUNT.fetch_add(1, Ordering::Relaxed) < 8 {
++                phone_screen::diag_log(&format!("Bound Digamma at phone index {idx}"));
++            }
++        }) {
+             return;
+         }
+         let mut state = ProxyGetItemState {
+             orig_cb: unsafe { *cb },
+-            idx,
+         };
+         let proxy = ManagedDelegate {
+@@ -1413,5 +1247,5 @@
+ /// Detour for `FUN_141542330` (`ManagedUI::EnumerateCollection`).
+ ///
+-/// Serves our cloned YouTube tile at index `real_count` (`10`) when `app_tile.xml`
++/// Append the same Digamma entry used by indexed requests when `app_tile.xml`
+ /// resolves bindings (`_cellphoneAppId`, `_appTiledTextureId`, `_isAppEnabled`,
+ /// `_notificationVisible`) on the injected tile.
+@@ -1446,32 +1280,10 @@
+     let ret = unsafe { (fns.orig_enum_managed)(domain_id, collection_obj, &proxy) };
+ 
+-    if is_phone
+-        && state.last_ret != 1
+-        && !state.last_elem_type.is_null()
+-        && FAKE_YT_TILE_READY.load(Ordering::Acquire)
++    if is_phone && state.last_ret != 1 && !state.last_elem_type.is_null()
++        && let Some(tile) = tile::DIGAMMA.get()
+     {
+-        let inject_idx = state.item_count;
+-        let yt_ptr = unsafe { (&raw mut FAKE_YT_WRAPPER.0).cast::<c_void>() };
 -        let r1 = unsafe {
+-            call_managed_cb(&state.orig_cb, state.last_elem_type, inject_idx, yt_ptr)
 +        let _ = unsafe {
-             call_managed_cb(&state.orig_cb, state.last_elem_type, inject_idx, yt_ptr)
++            call_managed_cb(&state.orig_cb, state.last_elem_type, state.item_count, tile.as_row())
          };
 -        if r1 != 1 {
 -            let ddg_ptr = unsafe { (&raw mut FAKE_DDG_WRAPPER.0).cast::<c_void>() };
@@ -371,7 +718,11 @@
 -        }
      }
  
-@@ -1553,8 +1505,5 @@
+@@ -1550,11 +1362,8 @@
+             if !LOGGED_TEXT_OVERRIDE.swap(true, Ordering::Relaxed) {
+                 phone_screen::diag_log(&format!(
+-                    "UIText::ResolveLocalizedText -> overriding {label_hash:#010x} (focused={focused}) to \"YouTube\"!"
++                    "UIText::ResolveLocalizedText -> overriding {label_hash:#010x} (focused={focused}) to \"Digamma\"!"
                  ));
              }
 -            return c"YouTube".as_ptr();
@@ -381,21 +732,21 @@
 +            return c"Digamma".as_ptr();
          }
      }
-@@ -1574,5 +1523,5 @@
+@@ -1574,5 +1383,5 @@
      let focused = FOCUSED_CUSTOM_APP.load(Ordering::Acquire);
      if focused != 0 && !src_prop.is_null() {
 -        let override_hash = if focused == 1 { YT_LABEL_HASH } else { DDG_LABEL_HASH };
 +        let override_hash = YT_LABEL_HASH;
          let vtbl = unsafe { *(src_prop.cast::<*const usize>()) };
          if !vtbl.is_null() {
-@@ -1653,5 +1602,5 @@
+@@ -1653,5 +1462,5 @@
  #[inline]
  fn is_custom_icon_id(tiled_id: u64) -> bool {
 -    tiled_id == YT_TILED_TEX_ID || tiled_id == DDG_TILED_TEX_ID
 +    tiled_id == YT_TILED_TEX_ID
  }
  
-@@ -1779,10 +1728,6 @@
+@@ -1779,10 +1588,6 @@
  /// Lazily creates a 256x256 `DXGI_FORMAT_R8G8B8A8_UNORM` `grcTexture` holding
  /// one of our procedural phone app icons (YouTube or DuckDuckGo).
 -fn get_or_create_custom_icon_texture(fns: &TitleFns, tiled_id: u64) -> *mut c_void {
@@ -408,7 +759,7 @@
 +    let slot = &YT_ICON_GRC_TEX;
      let existing = slot.load(Ordering::Acquire);
      if existing != 0 {
-@@ -1795,10 +1740,6 @@
+@@ -1795,10 +1600,6 @@
      }
  
 -    let (label, pixels): (&str, &'static [u8]) = if tiled_id == DDG_TILED_TEX_ID {
@@ -480,7 +831,7 @@
 +            };
              let mut out = std::ptr::null_mut();
              assert!(create_device(warp.as_raw(), D3D_FEATURE_LEVEL_11_0, &ID3D12Device::IID, &mut out).is_ok());
-@@ -612,15 +622,17 @@
+@@ -612,20 +622,59 @@
              assert!(TABLE_COUNT.load(Ordering::Acquire) > 0, "lists not hooked");
              let enhanced = TABLES.iter().any(|h| h.barrier.load(Ordering::Acquire) != 0);
 -            println!("WARP: enhanced barriers {enhanced}");
@@ -503,48 +854,80 @@
 -            for use_enhanced in [false, true] {
 +            phone_screen::open_app(phone_screen::PhoneApp::Digamma);
 +            let skins = std::env::var("DIGAMMA_TEST_SKINS").expect("set test skins");
-+            let cases = skins.split(',').flat_map(|name| [(name, false), (name, true)]);
-+            for (name, use_enhanced) in cases {
++            // Exercise both the native UI and the smaller sRGB target used in game.
++            let cases = std::iter::once("splash").chain(skins.split(',')).flat_map(|name| [
++                (name, false, false), (name, false, true),
++                (name, true, false), (name, true, true),
++            ]);
++            for (name, use_enhanced, scaled) in cases {
                  if use_enhanced && !enhanced {
-@@ -628,4 +640,15 @@
+                     continue;
                  }
                  let (w, h) = (864u32, 1536u32);
-+                let path = format!("../assets/{name}.bgra");
++                let path = if name == "splash" {
++                    "src/splash.bgra".to_string()
++                } else {
++                    format!("../assets/{name}.bgra")
++                };
 +                let art = std::fs::read(&path).unwrap_or_else(|e| panic!("{path}: {e}"));
 +                // Match the player's opaque black viewport and bottom-aligned panel.
 +                // The SP artwork already spans the entire phone.
-+                let start = if name == "rayquaza-sp" { 0 } else { (778 * w * 4) as usize };
++                let start = if matches!(name, "rayquaza-sp" | "splash") { 0 } else { (778 * w * 4) as usize };
 +                let mut skin = vec![0u8; (w * h * 4) as usize];
 +                assert_eq!(art.len(), skin.len() - start, "wrong dimensions for {name}");
 +                for pixel in skin[..start].chunks_exact_mut(4) { pixel[3] = 255; }
 +                skin[start..].copy_from_slice(&art);
-+                println!("Uploading {name}, enhanced={use_enhanced}");
-+                phone_screen::submit_frame(w, h, &skin);
++                println!("Uploading {name}, enhanced={use_enhanced}, scaled={scaled}");
++                if name == "splash" {
++                    phone_screen::open_app(phone_screen::PhoneApp::None);
++                    phone_screen::open_app(phone_screen::PhoneApp::Digamma);
++                    assert!(phone_screen::splash_active());
++                    // Even an early player frame must not obscure the splash.
++                    phone_screen::submit_frame(1, 1, &[0, 0, 0, 255]);
++                } else {
++                    if phone_screen::splash_active() {
++                        std::thread::sleep(std::time::Duration::from_secs(1));
++                        assert!(!phone_screen::splash_active());
++                    }
++                    phone_screen::submit_frame(w, h, &skin);
++                }
++                let (src_w, src_h) = (w, h);
++                let (w, h, format) = if scaled {
++                    (512, 1024, DXGI_FORMAT_R8G8B8A8_UNORM_SRGB)
++                } else {
++                    (w, h, DXGI_FORMAT_R8G8B8A8_UNORM)
++                };
                  let desc = D3D12_RESOURCE_DESC {
                      Dimension: D3D12_RESOURCE_DIMENSION_TEXTURE2D,
-@@ -742,12 +765,19 @@
+@@ -634,5 +683,5 @@
+                     DepthOrArraySize: 1,
+                     MipLevels: 1,
+-                    Format: DXGI_FORMAT_R8G8B8A8_UNORM,
++                    Format: format,
+                     SampleDesc: DXGI_SAMPLE_DESC { Count: 1, Quality: 0 },
+                     Flags: D3D12_RESOURCE_FLAG_ALLOW_RENDER_TARGET,
+@@ -742,6 +791,12 @@
                  let centre = at(w / 2, h / 3);
                  println!("enhanced={use_enhanced}: pixel {:?}, corner {:?}", centre, at(2, 2));
 -                // RGBA target: the frame's red, not the splash.
 -                assert!(centre[0] > 200 && centre[1] < 60 && centre[2] < 60, "the phone screen does not show the frame");
-+                // Every texel of the original skin must survive the phone upload.
++                // Check the expected source pixel at every destination coordinate.
 +                for y in 0..h {
 +                    for x in 0..w {
-+                        let off = ((y * w + x) * 4) as usize;
++                        let off = ((y * src_h / h * src_w + x * src_w / w) * 4) as usize;
 +                        assert_eq!(at(x, y), &[skin[off+2], skin[off+1], skin[off], 255],
 +                                   "{name} at ({x},{y}), enhanced={use_enhanced}");
 +                    }
 +                }
                  readback.Unmap(0, None);
              }
-         }
-     }
+@@ -750,4 +805,5 @@
  
      #[test]
 +    #[ignore = "TV is not part of Digamma"]
      fn barrier_out_of_render_target_fills_the_tv_screen() {
          let _serial = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
-@@ -757,5 +787,10 @@
+@@ -757,5 +813,10 @@
              REAL_CREATE.store(real as usize, Ordering::Release);
              let factory: IDXGIFactory4 = CreateDXGIFactory1().unwrap();
 -            let warp: IDXGIAdapter = factory.EnumWarpAdapter().unwrap();
@@ -556,7 +939,7 @@
 +            };
              let mut out = std::ptr::null_mut();
              assert!(create_device(warp.as_raw(), D3D_FEATURE_LEVEL_11_0, &ID3D12Device::IID, &mut out).is_ok());
-@@ -763,5 +798,10 @@
+@@ -763,5 +824,10 @@
              assert!(TABLE_COUNT.load(Ordering::Acquire) > 0, "lists not hooked");
              let enhanced = TABLES.iter().any(|h| h.barrier.load(Ordering::Acquire) != 0);
 -            println!("WARP: enhanced barriers {enhanced}");

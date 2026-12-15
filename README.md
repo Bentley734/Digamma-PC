@@ -4,17 +4,17 @@
 
 Play Game Boy, Game Boy Color, Game Boy Advance, NES, Super Nintendo and Genesis cartridges on the GTA VI phone or in a standalone Windows player. Both share your library, saves and settings. No FruitBasket or RetroArch installation is required.
 
-**[Download v0.5.1 for Windows x64 with all five cores](https://github.com/Bentley734/Digamma-PC/releases/download/v0.5.1/Digamma-PC-v0.5.1-win64.zip)** · [Built-in only](https://github.com/Bentley734/Digamma-PC/releases/download/v0.5.1/Digamma-PC-v0.5.1-win64-builtin.zip) · [Controls](pc/README.md#controls) · [Build from source](pc/README.md#install-or-update-from-source) · [PS5 guide](PS5.md)
+**[Download v0.5.2 for Windows x64 with all five cores](https://github.com/Bentley734/Digamma-PC/releases/download/v0.5.2/Digamma-PC-v0.5.2-win64.zip)** · [Built-in only](https://github.com/Bentley734/Digamma-PC/releases/download/v0.5.2/Digamma-PC-v0.5.2-win64-builtin.zip) · [Controls](pc/README.md#controls) · [Build from source](pc/README.md#install-or-update-from-source) · [PS5 guide](PS5.md)
 
 | Quick Resume | Game tools | Skin picker | Rayquaza SP |
 | :---: | :---: | :---: | :---: |
-| ![Vice Pink Dark library with Quick Resume](docs/v0.5.0/quick-resume.png) | ![Game tools with save previews, volume and speed](docs/v0.5.0/game-tools.png) | ![Atomic Purple in the skin picker](docs/v0.5.0/atomic-purple.png) | ![Driving demo inside the SP display](docs/v0.5.0/rayquaza-fit.png) |
+| ![Vice Pink Dark library with Quick Resume](docs/v0.5.2/quick-resume.png) | ![Game tools with save previews, volume and speed](docs/v0.5.0/game-tools.png) | ![Atomic Purple in the skin picker](docs/v0.5.0/atomic-purple.png) | ![Driving demo inside the SP display](docs/v0.5.0/rayquaza-fit.png) |
 
 *Captured in the Windows player with sample library and save data.*
 
 ## Pick up where you left off
 
-Choose **Quick Resume** in the library to return to your last game after restarting. Digamma takes a checkpoint about every 30 seconds and when you leave play. Each cartridge also has three manual save slots with previews.
+When you have a game to continue, **Quick Resume** appears at the top of the library. After restarting, press **A** or **Enter** to pick up where you left off. Digamma takes a checkpoint about every 30 seconds and when you leave play. Each cartridge also has three manual save slots with previews.
 
 Tap **LT** while the controller is locked or press **F2** to open [Game tools](pc/README.md#game-tools). Save with **X**, load with **A**, or change emulator volume in 5% steps. Hold **R3** or **Tab** to fast-forward at 2×, 4× or 8×. **RT / R2** stays with GTA VI.
 
@@ -55,7 +55,7 @@ The [skin picker](docs/skin-picker.png) also includes Pocket Black and Plain. Pl
 
 ## Play in VODKA
 
-The phone mod targets **VODKA 0.7.0** and **GTA VI 1.0.2.1**.
+The phone mod targets **VODKA 0.7.0–0.7.3** and **GTA VI 1.0.2.1**.
 
 1. Close the game. Extract the ZIP into the folder containing `vodka.exe`. You should see `mods\Digamma.dll` and `mods\Digamma\`.
 2. Add your own uncompressed ROMs to the matching folders under `mods\Digamma\roms\`. The ZIP includes emulators for all six systems. Games and firmware are separate.

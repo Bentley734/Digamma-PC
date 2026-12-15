@@ -192,8 +192,8 @@ static void heading(const char *title, const char *sub)
     label(27,102,350,30,SMALL,is_coast(style) ? INK(0xfff1f1) : look->secondary,sub,DT_LEFT);
 }
 
-/* Return the centerline of a row. The first six systems form a group,
- * with settings and resume actions below. Keep space for preview and help. */
+/* Return the centerline of a row. Group the systems between the optional
+ * Quick Resume card and Settings. Keep space for preview and help. */
 static int tile(const struct ui *u, int row, int count, int selected)
 {
     int settings = u->page == SETTINGS, home = u->page == HOME;
@@ -204,9 +204,12 @@ static int tile(const struct ui *u, int row, int count, int selected)
         return y+h/2;
     }
     int h = settings ? 42 : 60;
-    int y = (settings ? 144 : 149) + h*row + (home && row >= SYSTEMS ? 16 + (row-SYSTEMS)*9 : 0);
-    int first = !row || (home && row >= SYSTEMS);
-    int last = row == count-1 || (home && row >= SYSTEMS-1);
+    int start = home ? first_system_row(u) : 0;
+    int y = (settings ? 144 : 149) + h*row;
+    if (start && row) y += 9;
+    if (home && row == count-1) y += 16;
+    int first = row <= start || (home && row == count-1);
+    int last = row == count-1 || (home && (row < start || row == count-2));
     COLORREF fill = selected ? look->focus : look->panel;
     surface(19,y,394,h,first ? 17 : 0,last ? 17 : 0,fill,fill);
     if (!first && !selected) {
@@ -251,16 +254,17 @@ static void home_view(const struct ui *u)
     snprintf(text,sizeof text,"%d cartridge%s",total,total == 1 ? "" : "s");
     heading("Library",text);
     const char *last = u->loaded[0] ? u->loaded : u->recent;
-    int rows = SYSTEMS+1+!!last[0];
-    for (int i = 0; i < rows; ++i) {
-        int active = u->cursor == i, y = tile(u,i,rows,active);
-        int resume = i == SYSTEMS+1;
+    int start = first_system_row(u), rows = SYSTEMS+1+start;
+    for (int row = 0; row < rows; ++row) {
+        int active = u->cursor == row, y = tile(u,row,rows,active);
+        int i = row - start, resume = i < 0;
+        int system = !resume && i < SYSTEMS;
         COLORREF ink = active ? look->on_focus : look->text;
         COLORREF sub = active ? look->on_focus : look->secondary;
-        badge(51,y,i < SYSTEMS ? i : -1,resume ? RESUME : GEAR,active,i);
-        const char *name = i < SYSTEMS ? systems[i] : resume ? "Quick Resume" : "Settings";
+        badge(51,y,system ? i : -1,resume ? RESUME : GEAR,active,resume ? SYSTEMS+1 : i);
+        const char *name = system ? systems[i] : resume ? "Quick Resume" : "Settings";
         label(83,y-(resume ? 25 : 19),245,resume ? 28 : 38,BODY,ink,name,DT_LEFT);
-        if (i < SYSTEMS) {
+        if (system) {
             snprintf(text,sizeof text,"%d",u->counts[i]);
             label(316,y-18,48,36,NUMBER,sub,text,DT_RIGHT);
         } else if (resume)

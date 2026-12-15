@@ -135,8 +135,7 @@ static void open_test_settings(void)
 {
     CHECK(ui.page == HOME && !ui.cursor);
     press(DIGAMMA_UP);
-    if (ui.cursor == SYSTEMS+1) press(DIGAMMA_UP); /* Quick Resume */
-    CHECK(ui.cursor == SYSTEMS);
+    CHECK(ui.cursor == SYSTEMS + first_system_row(&ui));
     press(CONFIRM);
 }
 
@@ -678,7 +677,7 @@ static void check_custom_skins(const char *directory)
 static void mock_views(const char *directory)
 {
     struct ui mock = {
-        .page = HOME, .cursor = SYSTEMS + 1, .pad = 1,
+        .page = HOME, .cursor = 0, .pad = 1,
         .counts = {107, 9, 21, 16, 74, 23},
         .loaded = "SNES/Juniper Vale and the Clockwork Observatory (Moonrise Edition).sfc"
     };
@@ -833,8 +832,8 @@ static void check_game_tools(const char *directory, int builtin)
     CHECK(init() && lock != INVALID_HANDLE_VALUE && step(0) == 1);
     CHECK(ui.recent[0] && ui.recent_retro == retro && !ui.loaded[0]);
     CHECK(ui.prefs[MUTE] && ui.prefs[VOLUME] == 13 && fast_factor(&ui) == 4);
-    press(DIGAMMA_UP);
-    CHECK(ui.cursor == SYSTEMS+1);
+    /* A saved game is immediately selectable on a cold start. */
+    CHECK(ui.page == HOME && ui.cursor == 0);
     press(CONFIRM);
     CHECK(ui.page == PLAY && ui.retro == retro && !strcmp(ui.loaded,ui.recent));
     CHECK(step(0) == 1 && armed && pc_state_exists(3));
@@ -913,22 +912,35 @@ int main(int argc, char **argv)
     press(BACK);
     CHECK(ui.page == LIBRARY);
     press(BACK);
-    CHECK(ui.page == HOME && !ui.cursor);
+    CHECK(ui.page == HOME && ui.cursor == 1 + DIGAMMA_SECTION_GB);
+    /* Every system keeps its shelf and Back target below the new first row. */
+    for (int i = 0; i < SYSTEMS; ++i) {
+        press(CONFIRM);
+        CHECK(ui.page == LIBRARY && ui.section == i);
+        press(BACK);
+        CHECK(ui.page == HOME && ui.cursor == i+1);
+        press(DIGAMMA_DOWN);
+    }
+    CHECK(ui.cursor == SYSTEMS + 1);
+    press(DIGAMMA_DOWN);
+    CHECK(ui.cursor == 0);
     press(DIGAMMA_UP);
     CHECK(ui.cursor == SYSTEMS + 1);
-    press(DIGAMMA_UP);
     press(CONFIRM);
+    CHECK(ui.page == SETTINGS);
     press(DIGAMMA_DOWN);
     press(DIGAMMA_RIGHT);
     CHECK(ui.prefs[THEME] == 1);
     press(BACK);
+    CHECK(ui.page == HOME && ui.cursor == SYSTEMS + 1);
     press(DIGAMMA_DOWN);
+    CHECK(ui.cursor == 0);
     press(CONFIRM);
     CHECK(ui.page == PLAY && !armed && step(0) == 1);
     CHECK(sample(900) != black);
     snapshot(argv[1], "atomic-pink");
     press(BACK);
-    CHECK(ui.page == HOME && ui.cursor == SYSTEMS + 1);
+    CHECK(ui.page == HOME && ui.cursor == 0);
 
     /* Switching backends unloads the old game. Try preferred or fallback. */
     press(DIGAMMA_UP);
@@ -937,8 +949,15 @@ int main(int argc, char **argv)
     press(CONFIRM);
     CHECK(!ui.prefs[BACKEND] && !ui.loaded[0]);
     press(BACK);
+    CHECK(ui.page == HOME && ui.cursor == SYSTEMS);
+    /* Refresh recovers the on-disk checkpoint without moving off Settings. */
+    press(REFRESH);
+    CHECK(ui.recent[0] && ui.cursor == SYSTEMS + 1);
+    press(DIGAMMA_DOWN);
+    CHECK(ui.cursor == 0);
     press(DIGAMMA_DOWN);
     press(CONFIRM);
+    CHECK(ui.page == LIBRARY && ui.section == DIGAMMA_SECTION_GB);
     press(CONFIRM);
     CHECK(ui.page == PLAY && step(0) == 1 && armed);
     digamma_shutdown();

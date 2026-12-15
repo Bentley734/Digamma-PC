@@ -92,14 +92,17 @@ fn run() {
             else if screen::is_phone_open() { screen::open_app(PhoneApp::Digamma); }
         }
         toggle_held = key;
-        let visible = focus && screen::is_youtube_open();
-        if visible && player.is_none() {
+        let open = focus && screen::is_youtube_open();
+        if open && player.is_none() {
             player = player_path().and_then(|p| load_player(&p));
             if player.is_none() {
                 diag_log("Missing or incompatible Digamma/Player.dll");
                 screen::open_app(PhoneApp::None);
             }
         }
+        // Keep polling the phone and shortcut during launch. Don't run a
+        // cartridge, consume menu input or resume audio behind the artwork.
+        let visible = open && !screen::splash_active();
         if let Some(f) = player {
             if !visible && active { update(f, false); }
             if visible && !update(f, true) { screen::open_app(PhoneApp::None); }
@@ -107,7 +110,7 @@ fn run() {
         active = visible;
         // The C player polls keyboard and XInput state itself. Discard mouse events.
         let _ = screen::take_inputs();
-        std::thread::sleep(Duration::from_millis(if visible { 3 } else { 25 }));
+        std::thread::sleep(Duration::from_millis(if open { 3 } else { 25 }));
     }
 }
 

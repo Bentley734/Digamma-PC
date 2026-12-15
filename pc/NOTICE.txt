@@ -5,6 +5,7 @@ https://github.com/Bentley734/Digamma
 Based on 54df98b425aa8585c283c0bd4c79fb15aeb2fd7a
 GNU GPL v3. See LICENSE and the individual files for terms.
 The Windows and PS5 icons use the supplied Digamma palm artwork (icon.png).
+The PC phone launch screen uses the supplied Digamma artwork (pc/vodka/splash.jpeg).
 
 Pikachu, Bulbasaur, Charmander and Squirtle use supplied Delta artwork.
 Rayquaza SP uses the supplied green Game Boy Advance SP skin. The skins
@@ -58,8 +59,8 @@ https://github.com/libretro/Genesis-Plus-GX/tree/51348f65738b0c75f4b8b4488fbc676
 https://git.libretro.com/libretro/Genesis-Plus-GX/-/jobs/3026536
 
 Source and build files for all five cores are in vendor/libretro-cores/
-inside the accompanying Digamma-PC-v0.5.1-source.zip, available free at
-https://github.com/Bentley734/Digamma-PC/releases/tag/v0.5.1
+inside the accompanying Digamma-PC-v0.5.2-source.zip, available free at
+https://github.com/Bentley734/Digamma-PC/releases/tag/v0.5.2
 Extract each core's ZIP and use its .gitlab-ci.yml Windows x64 job with
 the included Windows templates. No game cartridges or user BIOS files
 are supplied with the player.

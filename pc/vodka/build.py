@@ -9,7 +9,10 @@ import subprocess
 import sys
 import zipfile
 
+from PIL import Image
+
 from build_pc import ROOT, OUTPUT, run
+from pc.build import PHONE
 
 BASE = ROOT / "build/phone-base"
 ADAPTER = ROOT / "pc/vodka"
@@ -38,8 +41,15 @@ def prepare():
     manifest = CRATE / "Cargo.toml"
     manifest.write_text(manifest.read_text(encoding="utf-8").replace(
         'name = "larp_phone_web"', 'name = "digamma"'), encoding="utf-8")
-    shutil.copyfile(ADAPTER / "player.rs", CRATE / "src/phone_yt/player.rs")
+    for name in ("player.rs", "tile.rs"):
+        shutil.copyfile(ADAPTER / name, CRATE / "src/phone_yt" / name)
     shutil.copyfile(OUTPUT / "assets/icon.rgba", CRATE / "src/phone_yt/icon.rgba")
+    # Compile the full artwork once in the same pixel format as a player frame.
+    with Image.open(ADAPTER / "splash.jpeg") as art:
+        if art.width * PHONE[1] != art.height * PHONE[0]:
+            raise ValueError("The phone launch artwork must be 9:16")
+        pixels = art.convert("RGB").resize(PHONE, Image.Resampling.LANCZOS).convert("RGBA")
+        (CRATE / "src/splash.bgra").write_bytes(pixels.tobytes("raw", "BGRA"))
 
 
 def vodka(test=False):

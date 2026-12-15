@@ -18,7 +18,7 @@ from pc.vodka.build import BASE, REV
 from pc.core_bundle import bundle
 
 
-NAME = "Digamma-PC-v0.5.1"
+NAME = "Digamma-PC-v0.5.2"
 BUILD = ROOT / "build/pc"
 RELEASE = ROOT / "build/release"
 APP = "mods/Digamma/"
@@ -59,7 +59,8 @@ def git_source(tree):
                 raise ValueError(f"Unexpected file in source tree: {path}")
             files[entry.filename] = archive.read(entry)
     for name in ("build_pc.py", "icon.png", "theme_art.py", "pc/package.py", "pc/core_bundle.py",
-                 "pc/fetch_cores.py", "pc/vodka/phone.patch", "pc/vodka/player.rs"):
+                 "pc/fetch_cores.py", "pc/vodka/phone.patch", "pc/vodka/player.rs", "pc/vodka/tile.rs",
+                 "pc/vodka/splash.jpeg"):
         if name not in files:
             raise ValueError(f"Stage {name} before packaging")
     return files

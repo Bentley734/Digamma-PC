@@ -5,10 +5,10 @@ Digamma runs on the 3D phone through VODKA's native mod loader. You can also run
 ## Play
 
 1. Put extracted cartridges in the folders under `%LOCALAPPDATA%\VODKA\mods\Digamma\roms`. For a portable VODKA installation use the equivalent path beside `vodka.exe`.
-2. Launch VODKA with native mods enabled. Open the phone in gameplay and select **Digamma**, or press **F11** with the phone open. Press **R** to refresh after adding games.
+2. Launch VODKA with native mods enabled. Open the phone in gameplay and select **Digamma**, or press **F11** with the phone open. The phone shows the artwork for one second and continues automatically. Press **R** to refresh after adding games.
 3. Select a system, choose a cartridge and release the buttons. Tap **LT** while locked or press **F2** for Game tools. Hold **R3** for fast-forward. **RT / R2** stays with GTA. Hold **F1** for controls. **Backspace** returns to the library. **Esc** closes the app.
 
-The Windows build targets VODKA 0.7.0 and game 1.0.2.1. It uses the [larp-phone-mod renderer](https://github.com/aaddrruuss/larp-phone-mod/tree/4406d43eea249800cb8f4a37fd61f701cab47ef3). No FruitBasket, VISE, ViceHook, WebView2, RetroArch application or external audio app is required for Digamma. If the icon is missing, check the VODKA mod list, reopen the phone, and check `digamma.log` beside `vodka.exe`. Unsupported game builds leave the phone integration off. Avoid running another mod that replaces the same phone screen.
+The Windows build targets VODKA 0.7.0–0.7.3 and game 1.0.2.1. It uses the [larp-phone-mod renderer](https://github.com/aaddrruuss/larp-phone-mod/tree/4406d43eea249800cb8f4a37fd61f701cab47ef3). No FruitBasket, VISE, ViceHook, WebView2, RetroArch application or external audio app is required for Digamma. If the icon is missing, check the VODKA mod list, reopen the phone, and check `digamma.log` beside `vodka.exe`. Unsupported game builds leave the phone integration off. Avoid running another mod that replaces the same phone screen.
 
 ## Library
 
@@ -68,7 +68,7 @@ Tap **LT** while locked or press **F2** to pause the cartridge and open Game too
 | --- | --- |
 | Save states | Choose slot 1, 2 or 3. Press **X** on the controller or **S** on the keyboard. Press again to confirm replacing an existing save. Each slot shows a screenshot and local time. |
 | Load a state | Select a slot and press **A** or **Enter** twice. Release the buttons to resume. |
-| Quick Resume | From the first row of the library, press **Up** and choose **Quick Resume** to continue the most recent game, even after restarting. To resume another cartridge, open it and load its Quick Resume slot in Game tools. |
+| Quick Resume | When a game is available to resume, **Quick Resume** is the first row in the library. After restarting, press **A** or **Enter** to continue. Press **Up** from the first row to reach Settings. To resume another cartridge, open it and load its Quick Resume slot in Game tools. |
 | Volume | Press left or right for 5% steps. Press **A** or **Enter** to mute or restore the last level. Only Digamma's sound changes. |
 | Fast-forward | Set 2×, 4× or 8×. During play, hold **R3** (click the right stick) or **Tab**. Release to return to normal speed and sound. Actual speed depends on the hardware and core. |
 
@@ -155,4 +155,4 @@ $env:DIGAMMA_TEST_GPU = "1"
 python -m pc.vodka.build --test
 ```
 
-The tests check the native player and Direct3D texture, including the enhanced barrier path on supported devices. They do not exercise gameplay in VODKA. For a live check, open the tile, start a game, verify that input stays on the phone, hide it, reopen it and confirm that audio and gameplay resume. Verify a battery save after a restart.
+The tests check tile identity and launch after the home screen changes size, the native player and both 864×1536 and 512×1024 Direct3D targets. They exercise enhanced barriers on supported devices. For a live check, open the phone twice and confirm that one Digamma icon appears and the adjacent stock apps still open. Select Digamma, start a game, verify that input stays on the phone, hide it, reopen it and confirm that audio and gameplay resume. Verify a battery save after a restart.

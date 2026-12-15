@@ -87,7 +87,6 @@ static void scan(void)
         ++ui.counts[digamma_rom_section(library.names[i])];
         if (recent && !strcmp(key,library.names[i])) strcpy(ui.recent,library.names[i]);
     }
-    if (ui.page == HOME && !ui.loaded[0] && !ui.recent[0] && ui.cursor > SYSTEMS) ui.cursor = SYSTEMS;
     if (library.omitted) notice("Library full. Only the first 256 cartridges are listed.");
 }
 
@@ -351,17 +350,24 @@ static int menu(unsigned pressed, double now)
     notice("");
     if (pressed & BACK) {
         if (ui.page == HOME) return -1;
-        ui.cursor = ui.page == SETTINGS ? SYSTEMS : ui.section;
+        ui.cursor = first_system_row(&ui) + (ui.page == SETTINGS ? SYSTEMS : ui.section);
         ui.page = HOME;
         return 0;
     }
     if (pressed & REFRESH) {
         refresh_skins(now,ui.page == SETTINGS);
-        if (ui.page != SETTINGS) scan();
-        if (ui.page == LIBRARY) open_shelf(ui.section);
+        if (ui.page == HOME) {
+            /* Keep the same system or Settings selected if the resume row changes. */
+            int item = ui.cursor - first_system_row(&ui);
+            scan();
+            ui.cursor = max(0, item + first_system_row(&ui));
+        } else if (ui.page == LIBRARY) {
+            scan();
+            open_shelf(ui.section);
+        }
         return 0;
     }
-    int count = ui.page == HOME ? SYSTEMS + 1 + (ui.loaded[0] || ui.recent[0]) :
+    int count = ui.page == HOME ? SYSTEMS + 1 + first_system_row(&ui) :
                 ui.page == SETTINGS ? OPTIONS : ui.counts[ui.section];
     if (!count) return 0;
     int dy = !!(pressed & DIGAMMA_DOWN) - !!(pressed & DIGAMMA_UP);
@@ -384,8 +390,9 @@ static int menu(unsigned pressed, double now)
         ui.first = ui.cursor / ROWS * ROWS;
     }
     if (pressed & CONFIRM) {
-        if (ui.page == HOME && ui.cursor < SYSTEMS) open_shelf(ui.cursor);
-        else if (ui.page == HOME && ui.cursor == SYSTEMS) {
+        int item = ui.cursor - first_system_row(&ui);
+        if (ui.page == HOME && item >= 0 && item < SYSTEMS) open_shelf(item);
+        else if (ui.page == HOME && item == SYSTEMS) {
             refresh_skins(now,0);
             ui.page = SETTINGS;
             ui.cursor = option_at_row(0);
