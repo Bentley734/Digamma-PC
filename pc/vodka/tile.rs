@@ -104,19 +104,26 @@ pub(super) enum HomeEvent {
 
 // The slot number can change when the phone is reopened. Route only the
 // Digamma app ID, and leave every other stock app's launch with the game.
-pub(super) fn home_event(hash: u32) -> HomeEvent {
+pub(super) fn home_event(hash: u32, phone_open: bool) -> HomeEvent {
     use super::{
         is_hash, phone_screen, PhoneApp, FOCUSED_CUSTOM_APP, LAST_STOCK_APP_ID,
         HASH_EXIT_CASE, HASH_EXIT_LOWER, HASH_LAUNCH_CASE, HASH_LAUNCH_LOWER,
         HASH_TEMP_EXIT_CASE, HASH_TEMP_EXIT_LOWER,
     };
     use std::sync::atomic::Ordering;
+    super::update_phone_open(phone_open);
+    if !phone_open {
+        return HomeEvent::Pass;
+    }
     if hash == APP_YOUTUBE_ID {
         FOCUSED_CUSTOM_APP.store(PhoneApp::Digamma as u8, Ordering::Release);
         return HomeEvent::Focus;
     }
+    // A launch is a single use of the current selection. Clear it on
+    // cancellation, a new home screen, or a move to any other app, too.
+    let focused = FOCUSED_CUSTOM_APP.swap(PhoneApp::None as u8, Ordering::AcqRel);
     if is_hash(hash, HASH_LAUNCH_LOWER, HASH_LAUNCH_CASE) {
-        if FOCUSED_CUSTOM_APP.load(Ordering::Acquire) == PhoneApp::Digamma as u8 {
+        if focused == PhoneApp::Digamma as u8 {
             phone_screen::diag_log("Launching Digamma from the phone home screen");
             phone_screen::open_app(PhoneApp::Digamma);
             return HomeEvent::Launched;
@@ -125,7 +132,6 @@ pub(super) fn home_event(hash: u32) -> HomeEvent {
         && !is_hash(hash, HASH_EXIT_LOWER, HASH_EXIT_CASE)
         && !is_hash(hash, HASH_TEMP_EXIT_LOWER, HASH_TEMP_EXIT_CASE)
     {
-        FOCUSED_CUSTOM_APP.store(PhoneApp::None as u8, Ordering::Release);
         LAST_STOCK_APP_ID.store(hash, Ordering::Relaxed);
     }
     HomeEvent::Pass
@@ -193,13 +199,13 @@ mod tests {
                     assert_eq!(unsafe { *data.add(3) }, YT_LABEL_HASH);
                     assert!(is_custom_icon_id(unsafe { *data.add(4).cast::<u64>() }));
                     assert_eq!(unsafe { *data.add(6) }, 0x100);
-                    assert_eq!(home_event(id), HomeEvent::Focus);
+                    assert_eq!(home_event(id, true), HomeEvent::Focus);
                     let launch = if count == 11 {
                         HASH_LAUNCH_CASE
                     } else {
                         HASH_LAUNCH_LOWER
                     };
-                    assert_eq!(home_event(launch), HomeEvent::Launched);
+                    assert_eq!(home_event(launch, true), HomeEvent::Launched);
                     assert!(phone_screen::is_youtube_open());
                     phone_screen::open_app(PhoneApp::None);
                 });
@@ -207,10 +213,49 @@ mod tests {
             }
             assert_eq!(custom_count, 1);
             for stock in [0x00945ad8, 0x6eaf6b7d, 0xde4c1007] {
-                assert_eq!(home_event(stock), HomeEvent::Pass);
-                assert_eq!(home_event(HASH_LAUNCH_LOWER), HomeEvent::Pass);
+                assert_eq!(home_event(stock, true), HomeEvent::Pass);
+                assert_eq!(home_event(HASH_LAUNCH_LOWER, true), HomeEvent::Pass);
                 assert!(!phone_screen::is_youtube_open());
             }
+        }
+        super::super::update_phone_open(false);
+    }
+
+    #[test]
+    fn only_a_focused_tile_on_the_open_phone_can_launch() {
+        use super::super::{HASH_EXIT_CASE, HASH_EXIT_LOWER, HASH_TEMP_EXIT_CASE, HASH_TEMP_EXIT_LOWER,
+                           update_phone_open};
+        phone_screen::open_app(PhoneApp::None);
+        update_phone_open(false);
+        for launch in [HASH_LAUNCH_CASE, HASH_LAUNCH_LOWER] {
+            assert_eq!(home_event(APP_YOUTUBE_ID, false), HomeEvent::Pass);
+            assert_eq!(home_event(launch, false), HomeEvent::Pass);
+            // Even if the phone manager reports open throughout, that alone
+            // must never activate Digamma or resurrect the previous selection.
+            update_phone_open(true);
+            assert_eq!(home_event(launch, true), HomeEvent::Pass);
+            for cancel in [0, HASH_EXIT_CASE, HASH_EXIT_LOWER, HASH_TEMP_EXIT_CASE,
+                           HASH_TEMP_EXIT_LOWER, 0xde4c1007] {
+                assert_eq!(home_event(APP_YOUTUBE_ID, true), HomeEvent::Focus);
+                assert!(!phone_screen::is_youtube_open());
+                assert_eq!(home_event(cancel, true), HomeEvent::Pass);
+                assert_eq!(home_event(launch, true), HomeEvent::Pass);
+            }
+            assert_eq!(home_event(APP_YOUTUBE_ID, true), HomeEvent::Focus);
+            update_phone_open(false);
+            assert_eq!(home_event(launch, true), HomeEvent::Pass);
+            assert_eq!(home_event(APP_YOUTUBE_ID, true), HomeEvent::Focus);
+            assert_eq!(home_event(launch, false), HomeEvent::Pass);
+            assert!(!phone_screen::is_youtube_open());
+            assert_eq!(home_event(APP_YOUTUBE_ID, true), HomeEvent::Focus);
+            assert_eq!(home_event(launch, true), HomeEvent::Launched);
+            assert!(phone_screen::splash_active());
+            phone_screen::open_app(PhoneApp::None);
+            assert_eq!(home_event(launch, true), HomeEvent::Pass);
+            assert_eq!(home_event(APP_YOUTUBE_ID, true), HomeEvent::Focus);
+            assert_eq!(home_event(launch, true), HomeEvent::Launched);
+            update_phone_open(false);
+            assert!(!phone_screen::is_youtube_open());
         }
     }
 

@@ -5,7 +5,7 @@ Digamma runs on the 3D phone through VODKA's native mod loader. You can also run
 ## Play
 
 1. Put extracted cartridges in the folders under `%LOCALAPPDATA%\VODKA\mods\Digamma\roms`. For a portable VODKA installation use the equivalent path beside `vodka.exe`.
-2. Launch VODKA with native mods enabled. Open the phone in gameplay and select **Digamma**, or press **F11** with the phone open. The phone shows the artwork for one second and continues automatically. Press **R** to refresh after adding games.
+2. Launch VODKA with native mods enabled. Open the phone in gameplay, highlight the **Digamma** icon and confirm the selection. Digamma has no keyboard or controller shortcut for opening the app. The phone shows the artwork for one second and continues automatically. Press **R** to refresh after adding games.
 3. Select a system, choose a cartridge and release the buttons. Tap **LT** while locked or press **F2** for Game tools. Hold **R3** for fast-forward. **RT / R2** stays with GTA. Hold **F1** for controls. **Backspace** returns to the library. **Esc** closes the app.
 
 The Windows build targets VODKA 0.7.0–0.7.3 and game 1.0.2.1. It uses the [larp-phone-mod renderer](https://github.com/aaddrruuss/larp-phone-mod/tree/4406d43eea249800cb8f4a37fd61f701cab47ef3). No FruitBasket, VISE, ViceHook, WebView2, RetroArch application or external audio app is required for Digamma. If the icon is missing, check the VODKA mod list, reopen the phone, and check `digamma.log` beside `vodka.exe`. Unsupported game builds leave the phone integration off. Avoid running another mod that replaces the same phone screen.
@@ -116,7 +116,7 @@ In menus, use the D-pad or arrows to navigate and change pages. **A** or **Enter
 
 During locked play, Digamma keeps Xbox and standard SDL3 buttons, stick clicks and the left trigger from activating the phone. It stops pending controller vibration when the lock starts. The emulator still receives its controls through XInput and plays game audio normally. To restore phone input and feedback, press **L3 + R3** and release the buttons and the left trigger, or leave Digamma. Your system controller settings stay unchanged.
 
-PlayStation button names assume a controller mapped to XInput. Native DualSense input is unverified. Windows audio goes to the default playback device. Set the optional `DIGAMMA_KEY` environment variable to a function key before starting VODKA to override F11. Avoid VODKA's existing shortcuts.
+PlayStation button names assume a controller mapped to XInput. Native DualSense input is unverified. Windows audio goes to the default playback device.
 
 ## Install or update from source
 
@@ -155,4 +155,4 @@ $env:DIGAMMA_TEST_GPU = "1"
 python -m pc.vodka.build --test
 ```
 
-The tests check tile identity and launch after the home screen changes size, the native player and both 864×1536 and 512×1024 Direct3D targets. They exercise enhanced barriers on supported devices. For a live check, open the phone twice and confirm that one Digamma icon appears and the adjacent stock apps still open. Select Digamma, start a game, verify that input stays on the phone, hide it, reopen it and confirm that audio and gameplay resume. Verify a battery save after a restart.
+The tests check that only an explicit launch on the focused icon opens Digamma, including after a phone close or home-screen resize. They also check the native player and both 864×1536 and 512×1024 Direct3D targets. They exercise enhanced barriers on supported devices. For a live check, press F11 with the phone down and again with another app highlighted. Digamma should stay closed. Open the phone twice and confirm that one Digamma icon appears and the adjacent stock apps still open. Select Digamma, start a game, verify that input stays on the phone, hide it, reopen it and confirm that audio and gameplay resume. Verify a battery save after a restart.

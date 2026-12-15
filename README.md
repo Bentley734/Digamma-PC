@@ -4,7 +4,7 @@
 
 Play Game Boy, Game Boy Color, Game Boy Advance, NES, Super Nintendo and Genesis cartridges on the GTA VI phone or in a standalone Windows player. Both share your library, saves and settings. No FruitBasket or RetroArch installation is required.
 
-**[Download v0.5.2 for Windows x64 with all five cores](https://github.com/Bentley734/Digamma-PC/releases/download/v0.5.2/Digamma-PC-v0.5.2-win64.zip)** · [Built-in only](https://github.com/Bentley734/Digamma-PC/releases/download/v0.5.2/Digamma-PC-v0.5.2-win64-builtin.zip) · [Controls](pc/README.md#controls) · [Build from source](pc/README.md#install-or-update-from-source) · [PS5 guide](PS5.md)
+**[Download v0.5.3 for Windows x64 with all five cores](https://github.com/Bentley734/Digamma-PC/releases/download/v0.5.3/Digamma-PC-v0.5.3-win64.zip)** · [Built-in only](https://github.com/Bentley734/Digamma-PC/releases/download/v0.5.3/Digamma-PC-v0.5.3-win64-builtin.zip) · [Controls](pc/README.md#controls) · [Build from source](pc/README.md#install-or-update-from-source) · [PS5 guide](PS5.md)
 
 | Quick Resume | Game tools | Skin picker | Rayquaza SP |
 | :---: | :---: | :---: | :---: |
@@ -59,7 +59,7 @@ The phone mod targets **VODKA 0.7.0–0.7.3** and **GTA VI 1.0.2.1**.
 
 1. Close the game. Extract the ZIP into the folder containing `vodka.exe`. You should see `mods\Digamma.dll` and `mods\Digamma\`.
 2. Add your own uncompressed ROMs to the matching folders under `mods\Digamma\roms\`. The ZIP includes emulators for all six systems. Games and firmware are separate.
-3. Start VODKA with native mods enabled. Open the in-game phone and select **Digamma** or press **F11** while the phone is open.
+3. Start VODKA with native mods enabled. Open the in-game phone, highlight **Digamma** and confirm the selection. Only the phone icon launches the in-game app.
 4. Pick a system and a cartridge, then release the buttons to play. Hold **F1** for controls, press **Backspace** to return to the library, or press **R** in the library to refresh it.
 
 On a controller, use the **D-pad** for movement. In a game list, press **B** to return to the system list. Release it and press again to close Digamma.

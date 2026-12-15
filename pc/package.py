@@ -18,7 +18,7 @@ from pc.vodka.build import BASE, REV
 from pc.core_bundle import bundle
 
 
-NAME = "Digamma-PC-v0.5.2"
+NAME = "Digamma-PC-v0.5.3"
 BUILD = ROOT / "build/pc"
 RELEASE = ROOT / "build/release"
 APP = "mods/Digamma/"

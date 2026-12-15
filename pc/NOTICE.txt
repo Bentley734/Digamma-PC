@@ -59,8 +59,8 @@ https://github.com/libretro/Genesis-Plus-GX/tree/51348f65738b0c75f4b8b4488fbc676
 https://git.libretro.com/libretro/Genesis-Plus-GX/-/jobs/3026536
 
 Source and build files for all five cores are in vendor/libretro-cores/
-inside the accompanying Digamma-PC-v0.5.2-source.zip, available free at
-https://github.com/Bentley734/Digamma-PC/releases/tag/v0.5.2
+inside the accompanying Digamma-PC-v0.5.3-source.zip, available free at
+https://github.com/Bentley734/Digamma-PC/releases/tag/v0.5.3
 Extract each core's ZIP and use its .gitlab-ci.yml Windows x64 job with
 the included Windows templates. No game cartridges or user BIOS files
 are supplied with the player.

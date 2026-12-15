@@ -9,7 +9,6 @@ use windows_sys::Win32::System::LibraryLoader::{
     GetModuleFileNameW, GetProcAddress, LoadLibraryExW,
     LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR, LOAD_LIBRARY_SEARCH_SYSTEM32,
 };
-use windows_sys::Win32::UI::Input::KeyboardAndMouse::GetAsyncKeyState;
 use windows_sys::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, GetWindowThreadProcessId};
 
 const WIDTH: u32 = 864;
@@ -70,7 +69,6 @@ pub(super) fn start_background_thread() {
 fn run() {
     let mut player = None;
     let mut active = false;
-    let mut toggle_held = false;
     let mut poll = Instant::now();
     let mut check_window = Instant::now();
     loop {
@@ -79,19 +77,14 @@ fn run() {
             check_window = Instant::now() + Duration::from_secs(1);
         }
         let mut pid = 0;
-        // SAFETY: standard Win32 foreground and function-key queries.
+        // SAFETY: standard Win32 foreground window query.
         unsafe { GetWindowThreadProcessId(GetForegroundWindow(), &mut pid); }
         let focus = pid == std::process::id();
-        let key = focus && unsafe { GetAsyncKeyState(crate::toggle_key()) < 0 };
-        if Instant::now() >= poll || (key && !toggle_held) {
-            screen::set_phone_open(super::hooks::poll_phone_open());
+        // Polling can close the app, but only the home-screen tile can open it.
+        if Instant::now() >= poll {
+            super::hooks::update_phone_open(super::hooks::poll_phone_open());
             poll = Instant::now() + Duration::from_millis(100);
         }
-        if key && !toggle_held {
-            if screen::is_youtube_open() { screen::open_app(PhoneApp::None); }
-            else if screen::is_phone_open() { screen::open_app(PhoneApp::Digamma); }
-        }
-        toggle_held = key;
         let open = focus && screen::is_youtube_open();
         if open && player.is_none() {
             player = player_path().and_then(|p| load_player(&p));
@@ -100,7 +93,7 @@ fn run() {
                 screen::open_app(PhoneApp::None);
             }
         }
-        // Keep polling the phone and shortcut during launch. Don't run a
+        // Keep polling the phone during launch. Don't run a
         // cartridge, consume menu input or resume audio behind the artwork.
         let visible = open && !screen::splash_active();
         if let Some(f) = player {
