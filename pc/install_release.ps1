@@ -10,7 +10,7 @@ param(
 $ErrorActionPreference = 'Stop'
 # Keep the script ASCII for Windows PowerShell 5.1.
 $displayName = "Digamma"
-# Shared renderer builds from Digamma PC, Spotify and Plex releases.
+# Shared renderer builds from previous emulator, music and video releases.
 # A different local build could be newer or customized. Leave it untouched.
 $previousRenderers = @(
     '7C23485475E8C70D4EBE727BA48FC259C10638DE776A3ADD90A61E0425BAB376' # Digamma 0.5.1
@@ -20,6 +20,10 @@ $previousRenderers = @(
     '8241BE8308426DCD4E9F5FD6971E23B3BF2AEF6A0FBA8549E0B8ABD04B8A2FF3' # Theme update
     '2FF1B9B919A858A04EAF9794D8B5C2BAD079367D19C9C2DE772996894F6046FE' # Plex Video
     '949A826DE8617FB2A6CD49C5239FBC9BD882511A442BD8C06C1FE30550F293C3' # Plex 0.1.1
+    '1DE10854B435C068F155E8331CC889FFA641CF524F29D2E153AF752A94F43EBB' # Digamma 0.5.4, Spotify 0.1.1, Plex 0.1.2
+    '1395C2EC1B0BC668BAE4DE251D7270E8DDE19C1F2AD7AFA4FD263B3424FBCE24' # Sixify 0.1.2, Netsix 0.1.3
+    '48BEF789136D26E2EA6ADD494A4087B13887532FF727B0A145BF384D5964315A' # Direct launch preview
+    'F2E3E6EAC4FB7BF1E8CB272F134A6DB72C5FC9BDBD9953A33874E8501EDDBFCF' # GameShark preview
 )
 
 function Get-DigammaDigest([string]$Path) {

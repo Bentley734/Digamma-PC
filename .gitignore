@@ -21,3 +21,10 @@ __pycache__/
 *.exe
 *.o
 *.zip
+target/
+*.pdb
+*.dll
+*.obj
+*.bin
+*.rom
+*.rpf

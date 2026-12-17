@@ -74,6 +74,7 @@ def source_zip(archive, root, notices):
         for entry in archive.infolist():
             path = PurePosixPath(entry.filename).relative_to(root)
             if (entry.is_dir() or ".github" in path.parts or
+                    path.parts[:2] == ("BootROMs", "prebuilt") or
                     path.parts[0] in {"builds", "cinema", "iOS", "HexFiend"} or
                     path.as_posix() == "bsnes/target-bsnes/resource/system/ipl.rom"):
                 continue

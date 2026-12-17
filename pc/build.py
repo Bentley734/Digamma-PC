@@ -10,7 +10,6 @@ from tempfile import TemporaryDirectory
 from PIL import Image
 
 from build_pc import ROOT, OUTPUT, run
-from theme_art import PHONE_ICON
 
 DATA = OUTPUT / "Digamma"
 PHONE = (864, 1536)
@@ -56,8 +55,8 @@ def skin_art(name):
 def resources(builder):
     assets = OUTPUT / "assets"
     assets.mkdir(exist_ok=True)
-    # The PC phone and PS5 launcher both use the full 256-pixel tile.
-    with Image.open(PHONE_ICON) as icon:
+    # Keep the PC icon independent of the PS5 artwork generator.
+    with Image.open(ROOT / "icon.png") as icon:
         icon = icon.convert("RGBA")
         sizes = [(side, side) for side in (16, 20, 24, 32, 40, 48, 64, 96, 128, 256)]
         icon.save(assets / "app.ico", sizes=sizes)
@@ -152,6 +151,6 @@ def player(builder, test=False):
 
 
 def build(builder):
-    from pc.vodka.build import vodka
     player(builder)
-    vodka()
+    run(sys.executable, ROOT / "phone/build.py")
+    shutil.copyfile(ROOT / "phone/build/Digamma.dll", OUTPUT / "Digamma.dll")

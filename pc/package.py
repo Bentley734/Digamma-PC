@@ -15,19 +15,15 @@ import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-from pc.vodka.build import BASE, REV
 from pc.core_bundle import bundle
 
 
-VERSION = "v0.5.4"
+VERSION = "v0.5.5"
 NAME = f"Digamma-PC-{VERSION}"
-# Spotify-PC v0.1.1 is the source of the shared Windows phone renderer.
-SHARED = ROOT.parent / "Plexify-PC"
-SHARED_REV = "ddea4f1d3876ee62d4bbc70b6dab70a4f3bc9be2"
+SHARED = ROOT / "phone"
 BUILD = ROOT / "build/pc"
 RELEASE = ROOT / "build/release" / VERSION
 APP = "mods/Digamma/"
-RENDERER = f"larp-phone-mod-{REV}"
 NOTICES = (
     "vendor/binjgb/LICENSE", "vendor/binjgb/SOURCE.txt",
     "cores/gba/UPSTREAM.md", "cores/gba/mgba-0.10.5/LICENSE",
@@ -63,9 +59,8 @@ def git_source(tree):
                                             ".gba", ".sfc", ".smc", ".nes", ".bin", ".gen", ".rpf"}):
                 raise ValueError(f"Unexpected file in source tree: {path}")
             files[entry.filename] = archive.read(entry)
-    for name in ("build_pc.py", "icon.png", "theme_art.py", "pc/package.py", "pc/core_bundle.py",
-                 "pc/fetch_cores.py", "pc/vodka/phone.patch", "pc/vodka/player.rs", "pc/vodka/tile.rs",
-                 "pc/vodka/splash.jpeg"):
+    for name in ("build_pc.py", "icon.png", "phone/Cargo.lock", "pc/package.py", "pc/core_bundle.py",
+                 "pc/fetch_cores.py", "phone/src/lib.rs", "phone/src/phone_yt/player.rs", "phone/src/phone_yt/tile.rs"):
         if name not in files:
             raise ValueError(f"Stage {name} before packaging")
     return files
@@ -114,21 +109,8 @@ def manifest(files):
 
 
 def renderer(source, files):
-    # Include the original renderer alongside the tracked adaptation patch.
-    upstream = git_archive(BASE, REV)
-    source[f"vendor/{RENDERER}.zip"] = upstream
-    with zipfile.ZipFile(io.BytesIO(upstream)) as archive:
-        if REV.encode() not in files[APP + "NOTICE.txt"]:
-            raise ValueError("Update NOTICE.txt to identify the pinned renderer")
-        files[APP + "licenses/larp-phone-mod/LICENSE"] = archive.read("LICENSE")
-    # Only include version-controlled files from the pinned shared host.
-    with zipfile.ZipFile(io.BytesIO(git_archive(SHARED, SHARED_REV))) as archive:
-        for name in archive.namelist():
-            if name.endswith("/"):
-                continue
-            if name.startswith("paired/") or name in ("LICENSE", "NOTICE.txt", "docs/pc-splashes.png"):
-                source["Plexify-PC/" + name] = archive.read(name)
-        lock = tomllib.loads(archive.read("paired/Cargo.lock").decode())
+    files[APP + "licenses/larp-phone-mod/LICENSE"] = source["phone/LICENSE"]
+    lock = tomllib.loads(source["phone/Cargo.lock"].decode("utf-8"))
 
     # Only include the exact published source crates in the renderer lockfile.
     # Neither Cargo's working tree nor its private configuration is copied.
@@ -187,10 +169,10 @@ def package(source, shared_dll):
 if __name__ == "__main__":
     # Use the staged tree so unrelated untracked files cannot enter a release.
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--shared-dll", type=Path, default=SHARED / "paired/build/Digamma.dll",
-                        help="Tested shared phone host built from Spotify-PC v0.1.1")
+    parser.add_argument("--shared-dll", type=Path, default=SHARED / "build/Digamma.dll",
+                        help="Tested shared phone host built from phone/")
     args = parser.parse_args()
-    subprocess.run(["git", "diff", "--quiet", "--", "pc", "README.md", f"docs/{VERSION}"],
+    subprocess.run(["git", "diff", "--quiet", "--", "pc", "phone", "README.md", f"docs/{VERSION}"],
                    cwd=ROOT, check=True)
     tree = subprocess.check_output(["git", "write-tree"], cwd=ROOT, text=True).strip()
     package(git_source(tree), args.shared_dll)
